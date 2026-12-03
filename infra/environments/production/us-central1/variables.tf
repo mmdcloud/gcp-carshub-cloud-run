@@ -21,6 +21,7 @@ variable "frontend_image" {
   type    = string
   default = "us-docker.pkg.dev/cloudrun/container/hello"
 }
+
 variable "backend_image" {
   type    = string
   default = "us-docker.pkg.dev/cloudrun/container/hello"

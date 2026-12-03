@@ -259,33 +259,6 @@ module "carshub_media_bucket_code" {
   uniform_bucket_level_access = true
 }
 
-# Cloud storage IAM binding
-# resource "google_storage_bucket_iam_member" "cdn_sa_access" {
-#   bucket = module.carshub_media_bucket.bucket_name
-#   role   = "roles/storage.objectViewer"
-#   member = "serviceAccount:service-${data.google_project.project.number}@cloud-cdn-fill.iam.gserviceaccount.com"
-
-#   # ✅ CRITICAL: Wait for backend to create the service account
-#   depends_on = [
-#     google_compute_backend_bucket.media_backend
-#   ]
-# }
-
-# resource "google_storage_bucket_iam_member" "backend_access" {
-#   bucket = module.carshub_media_bucket.bucket_name
-#   role   = "roles/storage.objectAdmin"
-#   member = "serviceAccount:${module.carshub_cloud_run_service_account.sa_email}"
-# }
-
-# resource "google_storage_bucket_iam_binding" "storage_iam_binding" {
-#   bucket = module.carshub_media_bucket.bucket_name
-#   role   = "roles/storage.objectViewer"
-
-#   members = [
-#     "allUsers"
-#   ]
-# }
-
 resource "google_storage_bucket_iam_member" "backend_access" {
   bucket = module.carshub_media_bucket.bucket_name
   role   = "roles/storage.objectAdmin"
@@ -293,17 +266,23 @@ resource "google_storage_bucket_iam_member" "backend_access" {
 }
 
 # CDN reads from the private bucket
-resource "google_storage_bucket_iam_member" "cdn_sa_access" {
-  bucket = module.carshub_media_bucket.bucket_name
-  role   = "roles/storage.objectViewer"
-  member = "serviceAccount:service-${data.google_project.project.number}@cloud-cdn-fill.iam.gserviceaccount.com"
+# resource "google_storage_bucket_iam_member" "cdn_sa_access" {
+#   bucket = module.carshub_media_bucket.bucket_name
+#   role   = "roles/storage.objectViewer"
+#   member = "serviceAccount:service-${data.google_project.project.number}@cloud-cdn-fill.iam.gserviceaccount.com"
 
-  depends_on = [module.carshub_cdn]
-}
+#   depends_on = [module.carshub_cdn]
+# }
 
 # -----------------------------------------------------------------------------------------
 # CDN Configuration
 # -----------------------------------------------------------------------------------------
+resource "google_storage_bucket_iam_member" "cdn_public_access" {
+  bucket = module.carshub_media_bucket.bucket_name
+  role   = "roles/storage.objectViewer"
+  member = "allUsers"
+}
+
 module "carshub_cdn" {
   source     = "../../../modules/lb"
   project_id = var.project_id
@@ -347,19 +326,19 @@ module "carshub_sql_username_secret" {
 
 # Secrets: per-secret access instead of project-wide
 resource "google_secret_manager_secret_iam_member" "run_sa_password" {
-  secret_id = module.carshub_sql_password_secret.secret_id
+  secret_id = module.carshub_sql_password_secret.id # <--- Use .id
   role      = "roles/secretmanager.secretAccessor"
   member    = "serviceAccount:${module.carshub_cloud_run_service_account.sa_email}"
 }
 
 resource "google_secret_manager_secret_iam_member" "run_sa_username" {
-  secret_id = module.carshub_sql_username_secret.secret_id
+  secret_id = module.carshub_sql_username_secret.id # <--- Use .id
   role      = "roles/secretmanager.secretAccessor"
   member    = "serviceAccount:${module.carshub_cloud_run_service_account.sa_email}"
 }
 
 resource "google_secret_manager_secret_iam_member" "function_sa_password" {
-  secret_id = module.carshub_sql_password_secret.secret_id
+  secret_id = module.carshub_sql_password_secret.id # <--- Use .id
   role      = "roles/secretmanager.secretAccessor"
   member    = "serviceAccount:${module.carshub_function_app_service_account.sa_email}"
 }
@@ -1355,25 +1334,37 @@ module "application_error_spike_alert" {
 # -----------------------------------------------------------------------------------------
 # AppHub Configuration
 # -----------------------------------------------------------------------------------------
-# resource "google_apphub_application" "carshub_app_hub" {
-#   location       = var.location
-#   application_id = "carshub-app-hub"
+resource "google_apphub_application" "carshub_app_hub" {
+  location       = var.location
+  application_id = "carshub-app-hub"
 
-#   scope {
-#     type = "REGIONAL"
-#   }
-# }
+  scope {
+    type = "REGIONAL"
+  }
+}
 
-# resource "google_apphub_service" "carshub_frontend_service" {
-#   location           = var.location
-#   application_id     = google_apphub_application.carshub_app_hub.application_id
-#   service_id         = module.carshub_frontend_service_lb.lb_ip_address
-#   discovered_service = data.google_apphub_discovered_service.catalog-service.name
-# }
+data "google_apphub_discovered_service" "carshub_frontend" {
+  location    = var.location
+  service_uri = "//run.googleapis.com/${module.carshub_frontend_service.service_id}"
+}
 
-# resource "google_apphub_service" "carshub_backend_service" {
-#   location           = var.location
-#   application_id     = google_apphub_application.carshub_app_hub.application_id
-#   service_id         = module.carshub_backend_service_lb.lb_ip_address
-#   discovered_service = data.google_apphub_discovered_service.catalog-service.name
-# }
+data "google_apphub_discovered_service" "carshub_backend" {
+  location    = var.location
+  service_uri = "//run.googleapis.com/${module.carshub_backend_service.service_id}"
+}
+
+resource "google_apphub_service" "carshub_frontend_service" {
+  location           = var.location
+  application_id     = google_apphub_application.carshub_app_hub.application_id
+  service_id         = "carshub-frontend-service"
+  display_name       = "CarsHub Frontend Service"
+  discovered_service = data.google_apphub_discovered_service.carshub_frontend.name
+}
+
+resource "google_apphub_service" "carshub_backend_service" {
+  location           = var.location
+  application_id     = google_apphub_application.carshub_app_hub.application_id
+  service_id         = "carshub-backend-service"
+  display_name       = "CarsHub Backend Service"
+  discovered_service = data.google_apphub_discovered_service.carshub_backend.name
+}
