@@ -1,6 +1,6 @@
 # =============================================================================
 # CarsHub FRONTEND - Cloud Build (DevSecOps)
-# Branch: frontend
+# Branch: master (path filter: src/frontend/**)
 #
 # Parallel gates : secrets scan | SAST | deps audit + lint + test | Dockerfile lint
 # Then           : build -> Trivy image scan + SBOM -> push -> (attest) -> canary deploy

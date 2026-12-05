@@ -6,7 +6,10 @@ describe('BrandsService', () => {
 
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
-      providers: [BrandsService],
+      providers: [
+        BrandsService,
+        { provide: 'BRANDS_REPOSITORY', useValue: {} },
+      ],
     }).compile();
 
     service = module.get<BrandsService>(BrandsService);

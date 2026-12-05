@@ -6,7 +6,11 @@ describe('InventoryService', () => {
 
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
-      providers: [InventoryService],
+      providers: [
+        InventoryService,
+        { provide: 'INVENTORY_REPOSITORY', useValue: {} },
+        { provide: 'INVENTORY_IMAGES_REPOSITORY', useValue: {} },
+      ],
     }).compile();
 
     service = module.get<InventoryService>(InventoryService);

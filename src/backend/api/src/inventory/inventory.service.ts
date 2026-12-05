@@ -3,15 +3,7 @@ import { UpdateInventoryDto } from './dto/update-inventory.dto';
 import { Inventory } from './entities/inventory.entity';
 import { InventoryImage } from './entities/inventory-image.entity';
 import { InventoryDetailsDto } from './dto/inventory-details.dto';
-import { S3Client } from "@aws-sdk/client-s3";
-import { PutObjectCommand } from '@aws-sdk/client-s3';
-import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
-import { GetSignedUrlConfig, GetSignedUrlResponse, Storage } from '@google-cloud/storage';
-
-const AWS = require('aws-sdk');
-const s3 = new AWS.S3({ signatureVersion: 'v4', });
-
-const s3Client = new S3Client({ region: 'us-east-1' });
+import { GetSignedUrlConfig, Storage } from '@google-cloud/storage';
 
 @Injectable()
 export class InventoryService {

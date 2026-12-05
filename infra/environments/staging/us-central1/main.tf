@@ -121,6 +121,7 @@ module "carshub_cloudbuild_service_account" {
   project_id    = data.google_project.project.project_id
   member_prefix = "serviceAccount"
   permissions = [
+    "roles/cloudbuild.builds.builder",
     "roles/run.developer",
     "roles/logging.logWriter",
     # "roles/iam.serviceAccountUser",
@@ -773,33 +774,43 @@ resource "google_dns_record_set" "carshub_backend_dns_record" {
 # CloudBuild Configuration
 # -----------------------------------------------------------------------------------------
 module "carshub_cloudbuild_frontend_trigger" {
-  source       = "../../../modules/cloudbuild"
-  trigger_name = "carshub-frontend-trigger"
-  location     = var.location
-  repo_name    = "mmdcloud-gcp-carshub-cloud-run"
-  source_uri   = "https://github.com/mmdcloud/gcp-carshub-cloud-run"
-  source_ref   = "frontend"
-  repo_type    = "GITHUB"
-  filename     = "cloudbuild.yaml"
+  source         = "../../../modules/cloudbuild"
+  trigger_name   = "carshub-frontend-trigger-${var.environment}"
+  location       = var.location
+  repo_name      = "mmdcloud-gcp-carshub-cloud-run"
+  source_uri     = "https://github.com/mmdcloud/gcp-carshub-cloud-run"
+  source_ref     = "^master$"
+  repo_type      = "GITHUB"
+  filename       = "src/frontend/cloudbuild.yaml"
+  included_files = ["src/frontend/**"]
   substitutions = {
     _PROJECT_ID         = data.google_project.project.project_id
+    _ENVIRONMENT        = var.environment
+    _REGION             = var.location
+    _APP_DIR            = "src/frontend"
     _BACKEND_IP_ADDRESS = module.carshub_backend_service_lb.lb_ip_address
     _CDN_IP_ADDRESS     = module.carshub_cdn.lb_ip_address
+    _SMOKE_TEST_URL     = "http://${module.carshub_frontend_service_lb.lb_ip_address}/auth/signin"
   }
   service_account = module.carshub_cloudbuild_service_account.id
 }
 
 module "carshub_cloudbuild_backend_trigger" {
-  source       = "../../../modules/cloudbuild"
-  trigger_name = "carshub-backend-trigger"
-  location     = var.location
-  repo_name    = "mmdcloud-gcp-carshub-cloud-run"
-  source_uri   = "https://github.com/mmdcloud/gcp-carshub-cloud-run"
-  source_ref   = "backend"
-  repo_type    = "GITHUB"
-  filename     = "cloudbuild.yaml"
+  source         = "../../../modules/cloudbuild"
+  trigger_name   = "carshub-backend-trigger-${var.environment}"
+  location       = var.location
+  repo_name      = "mmdcloud-gcp-carshub-cloud-run"
+  source_uri     = "https://github.com/mmdcloud/gcp-carshub-cloud-run"
+  source_ref     = "^master$"
+  repo_type      = "GITHUB"
+  filename       = "src/backend/api/cloudbuild.yml"
+  included_files = ["src/backend/api/**"]
   substitutions = {
-    _PROJECT_ID = data.google_project.project.project_id
+    _PROJECT_ID     = data.google_project.project.project_id
+    _ENVIRONMENT    = var.environment
+    _REGION         = var.location
+    _APP_DIR        = "src/backend/api"
+    _SMOKE_TEST_URL = "http://${module.carshub_backend_service_lb.lb_ip_address}/"
   }
   service_account = module.carshub_cloudbuild_service_account.id
 }

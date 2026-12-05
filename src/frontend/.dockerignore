@@ -1,0 +1,7 @@
+node_modules
+.next
+.git
+cloudbuild.yaml
+clouddeploy.yaml
+artifact_push.sh
+README.md

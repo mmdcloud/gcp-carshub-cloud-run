@@ -11,10 +11,10 @@ const nextConfig = {
                 hostname: "picsum.photos",
                 protocol: "https"
             },
-            {
+            ...(process.env.CDN_URL ? [{
                 hostname: process.env.CDN_URL,
                 protocol: "http"
-            }
+            }] : [])
         ]
     },
     redirects: () => {

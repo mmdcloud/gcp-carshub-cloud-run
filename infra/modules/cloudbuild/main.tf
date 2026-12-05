@@ -5,8 +5,9 @@ resource "google_cloudbuild_trigger" "cloudbuild_trigger" {
     branch_name = var.source_ref
     repo_name   = var.repo_name
   }
-  substitutions = var.substitutions
-  filename      = var.filename
+  substitutions  = var.substitutions
+  filename       = var.filename
+  included_files = length(var.included_files) > 0 ? var.included_files : null
   # source_to_build {
   #   uri       = var.source_uri
   #   ref       = var.source_ref

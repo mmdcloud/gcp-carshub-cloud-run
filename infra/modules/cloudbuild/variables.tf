@@ -7,5 +7,10 @@ variable "trigger_name" {}
 variable "service_account" {}
 variable "repo_name" {}
 variable "substitutions" {
-  type = map(string)     
+  type = map(string)
+}
+variable "included_files" {
+  description = "Glob patterns of changed files that trigger this build."
+  type        = list(string)
+  default     = []
 }

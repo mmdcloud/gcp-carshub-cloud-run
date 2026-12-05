@@ -1,0 +1,12 @@
+node_modules
+dist
+coverage
+test
+.git
+cloudbuild.yml
+clouddeploy.yaml
+artifact_push.sh
+buildspec.yaml
+appspec.yaml
+terraform.tfstate
+README.md
