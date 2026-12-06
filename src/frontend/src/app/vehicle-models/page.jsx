@@ -8,10 +8,10 @@ import { useRouter } from "next/navigation";
 import { Pencil } from "lucide-react";
 import CustomAlert from "@/components/CustomAlert/Alert";
 
-const renderActions = (item, key) => {
+const ActionsCell = ({ item }) => {
     const router = useRouter();
     return (
-      <div key={key} className="flex items-center space-x-3.5">
+      <div className="flex items-center space-x-3.5">
           <button onClick={() => {
                 var params = new URLSearchParams(item);
                 router.push("/vehicle-models/form?" + params);
@@ -21,6 +21,8 @@ const renderActions = (item, key) => {
         </div>
     );
   };
+
+const renderActions = (item, key) => <ActionsCell key={key} item={item} />;
 
 const tableDataKeys = [
     {

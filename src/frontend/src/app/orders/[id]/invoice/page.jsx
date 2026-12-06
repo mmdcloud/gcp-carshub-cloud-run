@@ -115,8 +115,8 @@ const Invoice = () => {
                 </tr>
 
                 {
-                    data.data.extraServices.map((x) => {
-                        return <tr>
+                    data.data.extraServices.map((x, index) => {
+                        return <tr key={x.id ?? index}>
                             <td style={{
                                 padding: "12px 15px",
                                 textAlign: "left",

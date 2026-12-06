@@ -11,10 +11,10 @@ import CustomAlert from "@/components/CustomAlert/Alert";
 import { useAnimate } from "motion/react";
 import { useEffect } from "react";
 
-const renderActions = (item, key) => {
+const ActionsCell = ({ item }) => {
     const router = useRouter();
     return (
-        <div key={key} className="flex items-center space-x-3.5">
+        <div className="flex items-center space-x-3.5">
             <button onClick={() => {
                 var params = new URLSearchParams(item);
                 router.push("/orders/" + params.get("id"));
@@ -41,6 +41,8 @@ const renderActions = (item, key) => {
         </div>
     );
 };
+
+const renderActions = (item, key) => <ActionsCell key={key} item={item} />;
 
 const tableDataKeys = [
     {

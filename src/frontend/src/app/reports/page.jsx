@@ -25,14 +25,16 @@ const renderActions = (item, key) => {
   );
 };
 
-const renderOrderIdCell = (item, y) => {
+const OrderIdCell = ({ item, column }) => {
   const router = useRouter();
   return <p onClick={() => {
     router.push("/orders/" + item.id);
   }} className="text-sm text-blue-600 text-bold cursor-pointer dark:text-white">
-    #{getValueByKeyPath(item, y["key"])}
+    #{getValueByKeyPath(item, column["key"])}
   </p>
 }
+
+const renderOrderIdCell = (item, y) => <OrderIdCell item={item} column={y} />;
 
 const renderVehicleModelCell = (item, y) => {  
   return <p className="text-sm text-blue-600 text-bold cursor-pointer dark:text-white">
@@ -40,14 +42,16 @@ const renderVehicleModelCell = (item, y) => {
   </p>
 }
 
-const renderInventoryIdCell = (item, y) => {
+const InventoryIdCell = ({ item, column }) => {
   const router = useRouter();
   return <p onClick={() => {
     router.push("/inventory/" + item.id);
   }} className="text-sm text-blue-600 text-bold cursor-pointer dark:text-white">
-    #{getValueByKeyPath(item, y["key"])}
+    #{getValueByKeyPath(item, column["key"])}
   </p>
 }
+
+const renderInventoryIdCell = (item, y) => <InventoryIdCell item={item} column={y} />;
 
 const tableDataKeys = [
   {

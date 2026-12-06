@@ -101,7 +101,7 @@ const ExtraServicesForm = () => {
                                     </option>
                                     {
                                         orders && orders.data.map((x) => {
-                                            return <option value={x.id} className="text-body dark:text-bodydark">
+                                            return <option key={x.id} value={x.id} className="text-body dark:text-bodydark">
                                                 {x.id}
                                             </option>
                                         })
