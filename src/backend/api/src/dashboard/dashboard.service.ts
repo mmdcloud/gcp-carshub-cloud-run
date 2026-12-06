@@ -25,7 +25,7 @@ export class DashboardService {
     @Inject('VEHICLE_OWNERS_REPOSITORY')
     private vehicleOwnersRepository: typeof VehicleOwner,
   ){}
-  create(createDashboardDto: CreateDashboardDto) {
+  create(_createDashboardDto: CreateDashboardDto) {
     return 'This action adds a new dashboard';
   }
 
@@ -65,7 +65,7 @@ export class DashboardService {
     return `This action returns a #${id} dashboard`;
   }
 
-  update(id: number, updateDashboardDto: UpdateDashboardDto) {
+  update(id: number, _updateDashboardDto: UpdateDashboardDto) {
     return `This action updates a #${id} dashboard`;
   }
 

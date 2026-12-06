@@ -3,7 +3,6 @@ import { OrdersService } from './orders.service';
 import { CreateOrderDto } from './dto/create-order.dto';
 import { UpdateOrderDto } from './dto/update-order.dto';
 import { AuthGuard } from 'src/auth.guard';
-import { OrderWithExtraServicesRequestDto } from './dto/order-with-extra-services-request.dto';
 import { ReportDto } from './dto/report.dto';
 
 @Controller('orders')

@@ -21,7 +21,7 @@ export class ExtraServicesService {
     return this.extraServicesRepository.findByPk<ExtraService>(id);
   }
 
-  async update(id: number, updateExtraServiceDto: UpdateExtraServiceDto) {
+  async update(id: number, _updateExtraServiceDto: UpdateExtraServiceDto) {
     return `This action updates a #${id} extraService`;
   }
 
