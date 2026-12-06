@@ -64,7 +64,7 @@ steps:
       - -c
       - |
         set -euo pipefail
-        if [ -f package-lock.json ]; then npm ci; else npm install; fi
+        if [ -f package-lock.json ]; then npm ci --no-audit --no-fund; else npm install --no-audit --no-fund; fi
         npm audit --omit=dev --audit-level=high || echo "WARNING: npm audit reported high/critical advisories (see report above)"
         npm run lint --if-present
         npm test --if-present
@@ -87,8 +87,31 @@ steps:
       - -c
       - |
         set -euo pipefail
+        docker pull "${_IMAGE}:dev-cache" || true
+        docker pull "${_IMAGE}:build-cache" || true
         docker pull "${_IMAGE}:latest" || true
+
+        # Cache intermediate multi-stage targets so deps/build layers survive even if a later step fails
         docker build \
+          --target development \
+          --cache-from "${_IMAGE}:dev-cache" \
+          --build-arg BUILDKIT_INLINE_CACHE=1 \
+          -t "${_IMAGE}:dev-cache" \
+          .
+        docker push "${_IMAGE}:dev-cache" || true
+
+        docker build \
+          --target build \
+          --cache-from "${_IMAGE}:dev-cache" \
+          --cache-from "${_IMAGE}:build-cache" \
+          --build-arg BUILDKIT_INLINE_CACHE=1 \
+          -t "${_IMAGE}:build-cache" \
+          .
+        docker push "${_IMAGE}:build-cache" || true
+
+        docker build \
+          --cache-from "${_IMAGE}:dev-cache" \
+          --cache-from "${_IMAGE}:build-cache" \
           --cache-from "${_IMAGE}:latest" \
           --build-arg BUILDKIT_INLINE_CACHE=1 \
           --label org.opencontainers.image.revision="${COMMIT_SHA}" \

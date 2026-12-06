@@ -70,7 +70,7 @@ steps:
       - -c
       - |
         set -euo pipefail
-        if [ -f package-lock.json ]; then npm ci; else npm install; fi
+        if [ -f package-lock.json ]; then npm ci --no-audit --no-fund; else npm install --no-audit --no-fund; fi
         npm audit --omit=dev --audit-level=high || echo "WARNING: npm audit reported high/critical advisories (see report above)"
         npm run lint --if-present
         npm test --if-present
@@ -93,6 +93,8 @@ steps:
       - -c
       - |
         set -euo pipefail
+        docker pull "${_IMAGE}:deps-cache" || true
+        docker pull "${_IMAGE}:builder-cache" || true
         docker pull "${_IMAGE}:latest" || true
 
         # Mirrors artifact_push.sh: it writes .env into the build context and the
@@ -105,7 +107,27 @@ steps:
         CDN_URL=${_CDN_IP_ADDRESS}
         EOL
 
+        # Cache intermediate multi-stage targets so deps/build layers survive even if a later step fails
         docker build \
+          --target deps \
+          --cache-from "${_IMAGE}:deps-cache" \
+          --build-arg BUILDKIT_INLINE_CACHE=1 \
+          -t "${_IMAGE}:deps-cache" \
+          .
+        docker push "${_IMAGE}:deps-cache" || true
+
+        docker build \
+          --target builder \
+          --cache-from "${_IMAGE}:deps-cache" \
+          --cache-from "${_IMAGE}:builder-cache" \
+          --build-arg BUILDKIT_INLINE_CACHE=1 \
+          -t "${_IMAGE}:builder-cache" \
+          .
+        docker push "${_IMAGE}:builder-cache" || true
+
+        docker build \
+          --cache-from "${_IMAGE}:deps-cache" \
+          --cache-from "${_IMAGE}:builder-cache" \
           --cache-from "${_IMAGE}:latest" \
           --build-arg BUILDKIT_INLINE_CACHE=1 \
           --label org.opencontainers.image.revision="${COMMIT_SHA}" \
