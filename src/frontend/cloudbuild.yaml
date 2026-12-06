@@ -70,7 +70,7 @@ steps:
       - -c
       - |
         set -euo pipefail
-        npm ci
+        if [ -f package-lock.json ]; then npm ci; else npm install; fi
         npm audit --omit=dev --audit-level=high || echo "WARNING: npm audit reported high/critical advisories (see report above)"
         npm run lint --if-present
         npm test --if-present
