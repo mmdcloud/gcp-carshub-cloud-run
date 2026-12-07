@@ -114,22 +114,6 @@ module "carshub_function_app_service_account" {
   ]
 }
 
-module "carshub_cloudbuild_service_account" {
-  source        = "../../../modules/service-account"
-  account_id    = "carshub-cloudbuild-sa-${var.environment}"
-  display_name  = "CarsHub Cloudbuild Service Account"
-  project_id    = data.google_project.project.project_id
-  member_prefix = "serviceAccount"
-  permissions = [
-    "roles/cloudbuild.builds.builder",
-    "roles/run.developer",
-    "roles/logging.logWriter",
-    # "roles/iam.serviceAccountUser",
-    # "roles/artifactregistry.reader",
-    "roles/artifactregistry.writer"
-  ]
-}
-
 module "carshub_cloud_run_service_account" {
   source        = "../../../modules/service-account"
   account_id    = "carshub-cloud-run-sa-${var.environment}"
@@ -342,13 +326,6 @@ resource "google_secret_manager_secret_iam_member" "function_sa_password" {
   secret_id = module.carshub_sql_password_secret.id # <--- Use .id
   role      = "roles/secretmanager.secretAccessor"
   member    = "serviceAccount:${module.carshub_function_app_service_account.sa_email}"
-}
-
-# Cloud Build may only act as the Cloud Run SA, not any SA in the project
-resource "google_service_account_iam_member" "cloudbuild_act_as_run_sa" {
-  service_account_id = "projects/${var.project_id}/serviceAccounts/${module.carshub_cloud_run_service_account.sa_email}"
-  role               = "roles/iam.serviceAccountUser"
-  member             = "serviceAccount:${module.carshub_cloudbuild_service_account.sa_email}"
 }
 
 # -----------------------------------------------------------------------------------------
@@ -747,51 +724,6 @@ resource "google_dns_record_set" "carshub_backend_dns_record" {
   managed_zone = data.google_dns_managed_zone.zone.name
 
   rrdatas = [module.carshub_backend_service_lb.lb_ip_address]
-}
-
-# -----------------------------------------------------------------------------------------
-# CloudBuild Configuration
-# -----------------------------------------------------------------------------------------
-module "carshub_cloudbuild_frontend_trigger" {
-  source         = "../../../modules/cloudbuild"
-  trigger_name   = "carshub-frontend-trigger-${var.environment}"
-  location       = var.location
-  repo_name      = "mmdcloud-gcp-carshub-cloud-run"
-  source_uri     = "https://github.com/mmdcloud/gcp-carshub-cloud-run"
-  source_ref     = "^master$"
-  repo_type      = "GITHUB"
-  filename       = "src/frontend/cloudbuild.yaml"
-  included_files = ["src/frontend/**"]
-  substitutions = {
-    _PROJECT_ID         = data.google_project.project.project_id
-    _ENVIRONMENT        = var.environment
-    _REGION             = var.location
-    _APP_DIR            = "src/frontend"
-    _BACKEND_IP_ADDRESS = module.carshub_backend_service_lb.lb_ip_address
-    _CDN_IP_ADDRESS     = module.carshub_cdn.lb_ip_address
-    _SMOKE_TEST_URL     = "http://${module.carshub_frontend_service_lb.lb_ip_address}/auth/signin"
-  }
-  service_account = module.carshub_cloudbuild_service_account.id
-}
-
-module "carshub_cloudbuild_backend_trigger" {
-  source         = "../../../modules/cloudbuild"
-  trigger_name   = "carshub-backend-trigger-${var.environment}"
-  location       = var.location
-  repo_name      = "mmdcloud-gcp-carshub-cloud-run"
-  source_uri     = "https://github.com/mmdcloud/gcp-carshub-cloud-run"
-  source_ref     = "^master$"
-  repo_type      = "GITHUB"
-  filename       = "src/backend/api/cloudbuild.yml"
-  included_files = ["src/backend/api/**"]
-  substitutions = {
-    _PROJECT_ID     = data.google_project.project.project_id
-    _ENVIRONMENT    = var.environment
-    _REGION         = var.location
-    _APP_DIR        = "src/backend/api"
-    _SMOKE_TEST_URL = "http://${module.carshub_backend_service_lb.lb_ip_address}/"
-  }
-  service_account = module.carshub_cloudbuild_service_account.id
 }
 
 # -----------------------------------------------------------------------------------------
