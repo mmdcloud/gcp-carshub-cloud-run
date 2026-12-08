@@ -1,5 +1,5 @@
 resource "google_compute_global_address" "sql_private_ip_address" {
-  name          = "sql-private-ip-address"
+  name          = var.private_ip_address_name
   purpose       = "VPC_PEERING"
   address_type  = "INTERNAL"
   prefix_length = 16

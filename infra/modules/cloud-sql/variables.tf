@@ -597,6 +597,12 @@ variable "db_user" {
   type        = string
 }
 
+variable "private_ip_address_name" {
+  description = "Name of the global VPC peering private IP address allocation for Cloud SQL."
+  type        = string
+  default     = "sql-private-ip-address"
+}
+
 ############################
 # Provisioning (see note in main.tf — no matching real resource exists)
 ############################

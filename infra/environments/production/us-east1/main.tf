@@ -114,22 +114,6 @@ module "carshub_function_app_service_account" {
   ]
 }
 
-module "carshub_cloudbuild_service_account" {
-  source        = "../../../modules/service-account"
-  account_id    = "carshub-cloudbuild-sa-${var.environment}"
-  display_name  = "CarsHub Cloudbuild Service Account"
-  project_id    = data.google_project.project.project_id
-  member_prefix = "serviceAccount"
-  permissions = [
-    "roles/cloudbuild.builds.builder",
-    "roles/run.developer",
-    "roles/logging.logWriter",
-    # "roles/iam.serviceAccountUser",
-    # "roles/artifactregistry.reader",
-    "roles/artifactregistry.writer"
-  ]
-}
-
 module "carshub_cloud_run_service_account" {
   source        = "../../../modules/service-account"
   account_id    = "carshub-cloud-run-sa-${var.environment}"
@@ -260,33 +244,6 @@ module "carshub_media_bucket_code" {
   uniform_bucket_level_access = true
 }
 
-# Cloud storage IAM binding
-# resource "google_storage_bucket_iam_member" "cdn_sa_access" {
-#   bucket = module.carshub_media_bucket.bucket_name
-#   role   = "roles/storage.objectViewer"
-#   member = "serviceAccount:service-${data.google_project.project.number}@cloud-cdn-fill.iam.gserviceaccount.com"
-
-#   # ✅ CRITICAL: Wait for backend to create the service account
-#   depends_on = [
-#     google_compute_backend_bucket.media_backend
-#   ]
-# }
-
-# resource "google_storage_bucket_iam_member" "backend_access" {
-#   bucket = module.carshub_media_bucket.bucket_name
-#   role   = "roles/storage.objectAdmin"
-#   member = "serviceAccount:${module.carshub_cloud_run_service_account.sa_email}"
-# }
-
-# resource "google_storage_bucket_iam_binding" "storage_iam_binding" {
-#   bucket = module.carshub_media_bucket.bucket_name
-#   role   = "roles/storage.objectViewer"
-
-#   members = [
-#     "allUsers"
-#   ]
-# }
-
 resource "google_storage_bucket_iam_member" "backend_access" {
   bucket = module.carshub_media_bucket.bucket_name
   role   = "roles/storage.objectAdmin"
@@ -294,17 +251,23 @@ resource "google_storage_bucket_iam_member" "backend_access" {
 }
 
 # CDN reads from the private bucket
-resource "google_storage_bucket_iam_member" "cdn_sa_access" {
-  bucket = module.carshub_media_bucket.bucket_name
-  role   = "roles/storage.objectViewer"
-  member = "serviceAccount:service-${data.google_project.project.number}@cloud-cdn-fill.iam.gserviceaccount.com"
+# resource "google_storage_bucket_iam_member" "cdn_sa_access" {
+#   bucket = module.carshub_media_bucket.bucket_name
+#   role   = "roles/storage.objectViewer"
+#   member = "serviceAccount:service-${data.google_project.project.number}@cloud-cdn-fill.iam.gserviceaccount.com"
 
-  depends_on = [module.carshub_cdn]
-}
+#   depends_on = [module.carshub_cdn]
+# }
 
 # -----------------------------------------------------------------------------------------
 # CDN Configuration
 # -----------------------------------------------------------------------------------------
+resource "google_storage_bucket_iam_member" "cdn_public_access" {
+  bucket = module.carshub_media_bucket.bucket_name
+  role   = "roles/storage.objectViewer"
+  member = "allUsers"
+}
+
 module "carshub_cdn" {
   source     = "../../../modules/lb"
   project_id = var.project_id
@@ -348,28 +311,21 @@ module "carshub_sql_username_secret" {
 
 # Secrets: per-secret access instead of project-wide
 resource "google_secret_manager_secret_iam_member" "run_sa_password" {
-  secret_id = module.carshub_sql_password_secret.secret_id
+  secret_id = module.carshub_sql_password_secret.id # <--- Use .id
   role      = "roles/secretmanager.secretAccessor"
   member    = "serviceAccount:${module.carshub_cloud_run_service_account.sa_email}"
 }
 
 resource "google_secret_manager_secret_iam_member" "run_sa_username" {
-  secret_id = module.carshub_sql_username_secret.secret_id
+  secret_id = module.carshub_sql_username_secret.id # <--- Use .id
   role      = "roles/secretmanager.secretAccessor"
   member    = "serviceAccount:${module.carshub_cloud_run_service_account.sa_email}"
 }
 
 resource "google_secret_manager_secret_iam_member" "function_sa_password" {
-  secret_id = module.carshub_sql_password_secret.secret_id
+  secret_id = module.carshub_sql_password_secret.id # <--- Use .id
   role      = "roles/secretmanager.secretAccessor"
   member    = "serviceAccount:${module.carshub_function_app_service_account.sa_email}"
-}
-
-# Cloud Build may only act as the Cloud Run SA, not any SA in the project
-resource "google_service_account_iam_member" "cloudbuild_act_as_run_sa" {
-  service_account_id = "projects/${var.project_id}/serviceAccounts/${module.carshub_cloud_run_service_account.sa_email}"
-  role               = "roles/iam.serviceAccountUser"
-  member             = "serviceAccount:${module.carshub_cloudbuild_service_account.sa_email}"
 }
 
 # -----------------------------------------------------------------------------------------
@@ -768,51 +724,6 @@ resource "google_dns_record_set" "carshub_backend_dns_record" {
   managed_zone = data.google_dns_managed_zone.zone.name
 
   rrdatas = [module.carshub_backend_service_lb.lb_ip_address]
-}
-
-# -----------------------------------------------------------------------------------------
-# CloudBuild Configuration
-# -----------------------------------------------------------------------------------------
-module "carshub_cloudbuild_frontend_trigger" {
-  source         = "../../../modules/cloudbuild"
-  trigger_name   = "carshub-frontend-trigger-${var.environment}"
-  location       = var.location
-  repo_name      = "mmdcloud-gcp-carshub-cloud-run"
-  source_uri     = "https://github.com/mmdcloud/gcp-carshub-cloud-run"
-  source_ref     = "^master$"
-  repo_type      = "GITHUB"
-  filename       = "src/frontend/cloudbuild.yaml"
-  included_files = ["src/frontend/**"]
-  substitutions = {
-    _PROJECT_ID         = data.google_project.project.project_id
-    _ENVIRONMENT        = var.environment
-    _REGION             = var.location
-    _APP_DIR            = "src/frontend"
-    _BACKEND_IP_ADDRESS = module.carshub_backend_service_lb.lb_ip_address
-    _CDN_IP_ADDRESS     = module.carshub_cdn.lb_ip_address
-    _SMOKE_TEST_URL     = "http://${module.carshub_frontend_service_lb.lb_ip_address}/auth/signin"
-  }
-  service_account = module.carshub_cloudbuild_service_account.id
-}
-
-module "carshub_cloudbuild_backend_trigger" {
-  source         = "../../../modules/cloudbuild"
-  trigger_name   = "carshub-backend-trigger-${var.environment}"
-  location       = var.location
-  repo_name      = "mmdcloud-gcp-carshub-cloud-run"
-  source_uri     = "https://github.com/mmdcloud/gcp-carshub-cloud-run"
-  source_ref     = "^master$"
-  repo_type      = "GITHUB"
-  filename       = "src/backend/api/cloudbuild.yml"
-  included_files = ["src/backend/api/**"]
-  substitutions = {
-    _PROJECT_ID     = data.google_project.project.project_id
-    _ENVIRONMENT    = var.environment
-    _REGION         = var.location
-    _APP_DIR        = "src/backend/api"
-    _SMOKE_TEST_URL = "http://${module.carshub_backend_service_lb.lb_ip_address}/"
-  }
-  service_account = module.carshub_cloudbuild_service_account.id
 }
 
 # -----------------------------------------------------------------------------------------
@@ -1385,21 +1296,6 @@ data "google_apphub_discovered_service" "carshub_backend" {
   service_uri = "//run.googleapis.com/${module.carshub_backend_service.service_id}"
 }
 
-data "google_apphub_discovered_service" "carshub_frontend_lb" {
-  location    = "global"
-  service_uri = "//compute.googleapis.com/${module.carshub_frontend_service_lb.global_http_forwarding_rule_id}"
-}
-
-data "google_apphub_discovered_service" "carshub_backend_lb" {
-  location    = "global"
-  service_uri = "//compute.googleapis.com/${module.carshub_backend_service_lb.global_http_forwarding_rule_id}"
-}
-
-data "google_apphub_discovered_service" "carshub_cdn_lb" {
-  location    = "global"
-  service_uri = "//compute.googleapis.com/${module.carshub_cdn.global_http_forwarding_rule_id}"
-}
-
 resource "google_apphub_service" "carshub_frontend_service" {
   location           = var.location
   application_id     = google_apphub_application.carshub_app_hub.application_id
@@ -1414,28 +1310,4 @@ resource "google_apphub_service" "carshub_backend_service" {
   service_id         = "carshub-backend-service"
   display_name       = "CarsHub Backend Service"
   discovered_service = data.google_apphub_discovered_service.carshub_backend.name
-}
-
-resource "google_apphub_service" "carshub_frontend_lb" {
-  location           = "global"
-  application_id     = google_apphub_application.carshub_app_hub.application_id
-  service_id         = "carshub-frontend-lb"
-  display_name       = "CarsHub Frontend Load Balancer"
-  discovered_service = data.google_apphub_discovered_service.carshub_frontend_lb.name
-}
-
-resource "google_apphub_service" "carshub_backend_lb" {
-  location           = "global"
-  application_id     = google_apphub_application.carshub_app_hub.application_id
-  service_id         = "carshub-backend-lb"
-  display_name       = "CarsHub Backend Load Balancer"
-  discovered_service = data.google_apphub_discovered_service.carshub_backend_lb.name
-}
-
-resource "google_apphub_service" "carshub_cdn_service" {
-  location           = "global"
-  application_id     = google_apphub_application.carshub_app_hub.application_id
-  service_id         = "carshub-media-cdn-lb"
-  display_name       = "CarsHub Media CDN Load Balancer"
-  discovered_service = data.google_apphub_discovered_service.carshub_cdn_lb.name
 }

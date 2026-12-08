@@ -244,33 +244,6 @@ module "carshub_media_bucket_code" {
   uniform_bucket_level_access = true
 }
 
-# Cloud storage IAM binding
-# resource "google_storage_bucket_iam_member" "cdn_sa_access" {
-#   bucket = module.carshub_media_bucket.bucket_name
-#   role   = "roles/storage.objectViewer"
-#   member = "serviceAccount:service-${data.google_project.project.number}@cloud-cdn-fill.iam.gserviceaccount.com"
-
-#   # ✅ CRITICAL: Wait for backend to create the service account
-#   depends_on = [
-#     google_compute_backend_bucket.media_backend
-#   ]
-# }
-
-# resource "google_storage_bucket_iam_member" "backend_access" {
-#   bucket = module.carshub_media_bucket.bucket_name
-#   role   = "roles/storage.objectAdmin"
-#   member = "serviceAccount:${module.carshub_cloud_run_service_account.sa_email}"
-# }
-
-# resource "google_storage_bucket_iam_binding" "storage_iam_binding" {
-#   bucket = module.carshub_media_bucket.bucket_name
-#   role   = "roles/storage.objectViewer"
-
-#   members = [
-#     "allUsers"
-#   ]
-# }
-
 resource "google_storage_bucket_iam_member" "backend_access" {
   bucket = module.carshub_media_bucket.bucket_name
   role   = "roles/storage.objectAdmin"
@@ -278,17 +251,23 @@ resource "google_storage_bucket_iam_member" "backend_access" {
 }
 
 # CDN reads from the private bucket
-resource "google_storage_bucket_iam_member" "cdn_sa_access" {
-  bucket = module.carshub_media_bucket.bucket_name
-  role   = "roles/storage.objectViewer"
-  member = "serviceAccount:service-${data.google_project.project.number}@cloud-cdn-fill.iam.gserviceaccount.com"
+# resource "google_storage_bucket_iam_member" "cdn_sa_access" {
+#   bucket = module.carshub_media_bucket.bucket_name
+#   role   = "roles/storage.objectViewer"
+#   member = "serviceAccount:service-${data.google_project.project.number}@cloud-cdn-fill.iam.gserviceaccount.com"
 
-  depends_on = [module.carshub_cdn]
-}
+#   depends_on = [module.carshub_cdn]
+# }
 
 # -----------------------------------------------------------------------------------------
 # CDN Configuration
 # -----------------------------------------------------------------------------------------
+resource "google_storage_bucket_iam_member" "cdn_public_access" {
+  bucket = module.carshub_media_bucket.bucket_name
+  role   = "roles/storage.objectViewer"
+  member = "allUsers"
+}
+
 module "carshub_cdn" {
   source     = "../../../modules/lb"
   project_id = var.project_id
@@ -332,19 +311,19 @@ module "carshub_sql_username_secret" {
 
 # Secrets: per-secret access instead of project-wide
 resource "google_secret_manager_secret_iam_member" "run_sa_password" {
-  secret_id = module.carshub_sql_password_secret.secret_id
+  secret_id = module.carshub_sql_password_secret.id # <--- Use .id
   role      = "roles/secretmanager.secretAccessor"
   member    = "serviceAccount:${module.carshub_cloud_run_service_account.sa_email}"
 }
 
 resource "google_secret_manager_secret_iam_member" "run_sa_username" {
-  secret_id = module.carshub_sql_username_secret.secret_id
+  secret_id = module.carshub_sql_username_secret.id # <--- Use .id
   role      = "roles/secretmanager.secretAccessor"
   member    = "serviceAccount:${module.carshub_cloud_run_service_account.sa_email}"
 }
 
 resource "google_secret_manager_secret_iam_member" "function_sa_password" {
-  secret_id = module.carshub_sql_password_secret.secret_id
+  secret_id = module.carshub_sql_password_secret.id # <--- Use .id
   role      = "roles/secretmanager.secretAccessor"
   member    = "serviceAccount:${module.carshub_function_app_service_account.sa_email}"
 }
@@ -352,9 +331,14 @@ resource "google_secret_manager_secret_iam_member" "function_sa_password" {
 # -----------------------------------------------------------------------------------------
 # Cloud SQL Configuration
 # -----------------------------------------------------------------------------------------
+locals {
+  metric_suffix = "${var.environment}_${replace(var.location, "-", "_")}"
+}
+
 module "carshub_db" {
   source                      = "../../../modules/cloud-sql"
   name                        = "carshub-db-instance-${var.environment}"
+  private_ip_address_name     = "sql-private-ip-address-${var.environment}-${var.location}"
   db_name                     = "carshub-${var.environment}"
   db_user                     = module.carshub_sql_username_secret.secret_data
   db_version                  = "MYSQL_8_0"
@@ -795,7 +779,7 @@ resource "google_monitoring_notification_channel" "email_alerts" {
 # -----------------------------------------------------------------------------------------
 module "http_4xx_errors" {
   source       = "../../../modules/observability/metrics"
-  name         = "http_4xx_errors"
+  name         = "http_4xx_errors_${local.metric_suffix}"
   filter       = <<-EOT
     resource.type="http_load_balancer"
     httpRequest.status>=400
@@ -812,7 +796,7 @@ module "http_4xx_errors" {
 # HTTP 5xx errors
 module "http_5xx_errors" {
   source       = "../../../modules/observability/metrics"
-  name         = "http_5xx_errors"
+  name         = "http_5xx_errors_${local.metric_suffix}"
   filter       = <<-EOT
     resource.type="http_load_balancer"
     httpRequest.status>=500
@@ -828,7 +812,7 @@ module "http_5xx_errors" {
 # Database connection errors (log-based)
 module "database_connection_errors" {
   source           = "../../../modules/observability/metrics"
-  name             = "database_connection_errors"
+  name             = "database_connection_errors_${local.metric_suffix}"
   filter           = <<-EOT
     resource.type="cloudsql_database"
     severity="ERROR"
@@ -843,7 +827,7 @@ module "database_connection_errors" {
 # Database slow queries (log-based — textPayload OR not allowed, use two separate filters or single match)
 module "database_slow_queries" {
   source       = "../../../modules/observability/metrics"
-  name         = "database_slow_queries"
+  name         = "database_slow_queries_${local.metric_suffix}"
   filter       = <<-EOT
     resource.type="cloudsql_database"
     logName:"cloudsql.googleapis.com%2Fmysql-slow.log"
@@ -859,7 +843,7 @@ module "database_slow_queries" {
 # Cloud Armor blocked requests (log-based)
 module "cloud_armor_blocked_requests" {
   source       = "../../../modules/observability/metrics"
-  name         = "cloud_armor_blocked_requests"
+  name         = "cloud_armor_blocked_requests_${local.metric_suffix}"
   filter       = <<-EOT
     resource.type="http_load_balancer"
     jsonPayload.enforcedSecurityPolicy.outcome="DENY"
@@ -875,7 +859,7 @@ module "cloud_armor_blocked_requests" {
 # Application errors (log-based)
 module "application_errors" {
   source       = "../../../modules/observability/metrics"
-  name         = "application_errors"
+  name         = "application_errors_${local.metric_suffix}"
   filter       = <<-EOT
     resource.type="cloud_run_revision"
     severity="ERROR"
@@ -891,7 +875,7 @@ module "application_errors" {
 # Cloud Function errors (log-based)
 module "function_errors" {
   source           = "../../../modules/observability/metrics"
-  name             = "function_errors"
+  name             = "function_errors_${local.metric_suffix}"
   filter           = <<-EOT
     resource.type="cloud_run_revision"
     resource.labels.service_name="carshub-media-function-${var.environment}"
@@ -906,7 +890,7 @@ module "function_errors" {
 # LB request count (log-based)
 module "lb_request_count" {
   source       = "../../../modules/observability/metrics"
-  name         = "lb_request_count"
+  name         = "lb_request_count_${local.metric_suffix}"
   filter       = <<-EOT
     resource.type="http_load_balancer"
     httpRequest.requestMethod!=""
@@ -1100,7 +1084,7 @@ module "database_slow_queries_alert" {
   conditions = [
     {
       display_name    = "Slow Query Rate > 10/min"
-      filter          = "metric.type=\"logging.googleapis.com/user/database_slow_queries\" AND resource.type=\"cloudsql_database\""
+      filter          = "metric.type=\"logging.googleapis.com/user/database_slow_queries_${local.metric_suffix}\" AND resource.type=\"cloudsql_database\""
       duration        = "300s"
       comparison      = "COMPARISON_GT"
       threshold_value = 10
@@ -1111,6 +1095,7 @@ module "database_slow_queries_alert" {
       }
     }
   ]
+  depends_on = [module.database_slow_queries]
 }
 
 # LB — Latency (correct resource type is https_lb_rule, metric is DELTA/DISTRIBUTION)
@@ -1190,7 +1175,7 @@ module "high_error_rate_alert" {
 #   conditions = [
 #     {
 #       display_name    = "Blocked Requests > 100/min"
-#       filter          = "metric.type=\"logging.googleapis.com/user/cloud_armor_blocked_requests\" AND resource.type=\"http_load_balancer\""
+#       filter          = "metric.type=\"logging.googleapis.com/user/cloud_armor_blocked_requests_${local.metric_suffix}\" AND resource.type=\"http_load_balancer\""
 #       duration        = "300s"
 #       comparison      = "COMPARISON_GT"
 #       threshold_value = 100
@@ -1213,7 +1198,7 @@ module "database_connection_alert" {
   conditions = [
     {
       display_name    = "Database Connection Errors > 5/min"
-      filter          = "metric.type=\"logging.googleapis.com/user/database_connection_errors\" AND resource.type=\"cloudsql_database\""
+      filter          = "metric.type=\"logging.googleapis.com/user/database_connection_errors_${local.metric_suffix}\" AND resource.type=\"cloudsql_database\""
       duration        = "300s"
       comparison      = "COMPARISON_GT"
       threshold_value = 5
@@ -1224,6 +1209,7 @@ module "database_connection_alert" {
       }
     }
   ]
+  depends_on = [module.database_connection_errors]
 }
 
 # Cloud Function — error rate (alert on log-based metric)
@@ -1234,7 +1220,7 @@ module "function_error_rate_alert" {
   notification_channels = [google_monitoring_notification_channel.email_alerts.id]
   conditions = [{
     display_name    = "Function Error Rate > 5/min"
-    filter          = "metric.type=\"logging.googleapis.com/user/function_errors\" AND resource.type=\"cloud_run_revision\""
+    filter          = "metric.type=\"logging.googleapis.com/user/function_errors_${local.metric_suffix}\" AND resource.type=\"cloud_run_revision\""
     duration        = "300s"
     comparison      = "COMPARISON_GT"
     threshold_value = 5
@@ -1280,7 +1266,7 @@ module "application_error_spike_alert" {
   conditions = [
     {
       display_name    = "Error Rate Spike > 20/min"
-      filter          = "metric.type=\"logging.googleapis.com/user/application_errors\" AND resource.type=\"cloud_run_revision\""
+      filter          = "metric.type=\"logging.googleapis.com/user/application_errors_${local.metric_suffix}\" AND resource.type=\"cloud_run_revision\""
       duration        = "180s"
       comparison      = "COMPARISON_GT"
       threshold_value = 20
@@ -1293,6 +1279,7 @@ module "application_error_spike_alert" {
       }
     }
   ]
+  depends_on = [module.application_errors]
 }
 
 # -----------------------------------------------------------------------------------------
@@ -1300,7 +1287,7 @@ module "application_error_spike_alert" {
 # -----------------------------------------------------------------------------------------
 resource "google_apphub_application" "carshub_app_hub" {
   location       = var.location
-  application_id = "carshub-app-hub"
+  application_id = "carshub-app-hub-${var.environment}"
 
   scope {
     type = "REGIONAL"
@@ -1317,21 +1304,6 @@ data "google_apphub_discovered_service" "carshub_backend" {
   service_uri = "//run.googleapis.com/${module.carshub_backend_service.service_id}"
 }
 
-data "google_apphub_discovered_service" "carshub_frontend_lb" {
-  location    = "global"
-  service_uri = "//compute.googleapis.com/${module.carshub_frontend_service_lb.global_http_forwarding_rule_id}"
-}
-
-data "google_apphub_discovered_service" "carshub_backend_lb" {
-  location    = "global"
-  service_uri = "//compute.googleapis.com/${module.carshub_backend_service_lb.global_http_forwarding_rule_id}"
-}
-
-data "google_apphub_discovered_service" "carshub_cdn_lb" {
-  location    = "global"
-  service_uri = "//compute.googleapis.com/${module.carshub_cdn.global_http_forwarding_rule_id}"
-}
-
 resource "google_apphub_service" "carshub_frontend_service" {
   location           = var.location
   application_id     = google_apphub_application.carshub_app_hub.application_id
@@ -1346,28 +1318,4 @@ resource "google_apphub_service" "carshub_backend_service" {
   service_id         = "carshub-backend-service"
   display_name       = "CarsHub Backend Service"
   discovered_service = data.google_apphub_discovered_service.carshub_backend.name
-}
-
-resource "google_apphub_service" "carshub_frontend_lb" {
-  location           = "global"
-  application_id     = google_apphub_application.carshub_app_hub.application_id
-  service_id         = "carshub-frontend-lb"
-  display_name       = "CarsHub Frontend Load Balancer"
-  discovered_service = data.google_apphub_discovered_service.carshub_frontend_lb.name
-}
-
-resource "google_apphub_service" "carshub_backend_lb" {
-  location           = "global"
-  application_id     = google_apphub_application.carshub_app_hub.application_id
-  service_id         = "carshub-backend-lb"
-  display_name       = "CarsHub Backend Load Balancer"
-  discovered_service = data.google_apphub_discovered_service.carshub_backend_lb.name
-}
-
-resource "google_apphub_service" "carshub_cdn_service" {
-  location           = "global"
-  application_id     = google_apphub_application.carshub_app_hub.application_id
-  service_id         = "carshub-media-cdn-lb"
-  display_name       = "CarsHub Media CDN Load Balancer"
-  discovered_service = data.google_apphub_discovered_service.carshub_cdn_lb.name
 }
