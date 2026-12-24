@@ -1,20 +1,12 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
     output: "standalone",
-    env : {
-        BASE_URL:process.env.BASE_URL,
-        CDN_URL:process.env.CDN_URL
-    },
     images: {
         remotePatterns: [
             {
                 hostname: "picsum.photos",
                 protocol: "https"
-            },
-            ...(process.env.CDN_URL ? [{
-                hostname: process.env.CDN_URL,
-                protocol: "http"
-            }] : [])
+            }
         ]
     },
     redirects: () => {

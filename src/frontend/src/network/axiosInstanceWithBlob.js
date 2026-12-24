@@ -1,13 +1,14 @@
 import axios from 'axios';
+import { attachRuntimeBaseUrl } from '@/config/runtimeConfig';
 
-const axiosInstanceWithBlob = axios.create({
-	// Configuration
-	baseURL: process.env.BASE_URL,
-	// baseURL:"http://localhost:3002",
-	timeout: 10000,
-	headers:{
-		Accept:"multipart/form-data"
-	}
-});
+const axiosInstanceWithBlob = attachRuntimeBaseUrl(
+	axios.create({
+		// Configuration
+		timeout: 10000,
+		headers:{
+			Accept:"multipart/form-data"
+		}
+	})
+);
 
 export default axiosInstanceWithBlob;

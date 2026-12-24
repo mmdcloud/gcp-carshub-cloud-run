@@ -1,6 +1,7 @@
 import { useParams, useRouter } from "next/navigation";
 import { Splide, SplideSlide } from '@splidejs/react-splide';
 import Image from "next/image";
+import { getCdnUrl } from "@/config/runtimeConfig";
 const CarouselComponent = ({ data }) => {
     return (
         <div className="rounded-sm border border-stroke bg-white px-5 pb-2.5 pt-6 shadow-default dark:border-strokedark dark:bg-boxdark sm:px-7.5 xl:pb-1">
@@ -27,7 +28,7 @@ const CarouselComponent = ({ data }) => {
                                     width={256}
                                     height={512}
                                     unoptimized
-                                    src={"http://"+process.env.CDN_URL + "/" + x.path}
+                                    src={"http://"+getCdnUrl() + "/" + x.path}
                                     alt="User"
                                     style={{
                                         margin: 'auto',

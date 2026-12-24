@@ -1,0 +1,32 @@
+apiVersion: serving.knative.dev/v1
+kind: Service
+metadata:
+  name: carshub-frontend-service-prod
+  annotations:
+    run.googleapis.com/ingress: internal-and-cloud-load-balancing
+spec:
+  template:
+    metadata:
+      annotations:
+        autoscaling.knative.dev/minScale: "2"
+        autoscaling.knative.dev/maxScale: "5"
+        run.googleapis.com/cpu-throttling: "true"
+        run.googleapis.com/startup-cpu-boost: "true"
+        run.googleapis.com/vpc-access-connector: projects/encoded-alpha-457108-e8/locations/us-central1/connectors/carshub-connector-prod
+        run.googleapis.com/vpc-access-egress: private-ranges-only
+    spec:
+      containerConcurrency: 80
+      serviceAccountName: carshub-cloud-run-sa-prod@encoded-alpha-457108-e8.iam.gserviceaccount.com
+      containers:
+        - image: carshub-frontend
+          ports:
+            - name: http1
+              containerPort: 3000
+          env:
+            - name: BASE_URL
+              value: "" # from-param: ${prod_base_url}
+            - name: CDN_URL
+              value: "" # from-param: ${prod_cdn_url}
+  traffic:
+    - percent: 100
+      latestRevision: true

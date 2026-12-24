@@ -1,6 +1,6 @@
 variable "location" {
   type        = string
-  description = "Default GCP region for pipeline resources"
+  description = "Default GCP region for Cloud Build triggers and Cloud Deploy pipeline resources"
 }
 
 variable "project_id" {
@@ -11,19 +11,13 @@ variable "project_id" {
 variable "environment" {
   type        = string
   default     = "dev"
-  description = "Environment name for Cloud Build triggers and service account"
+  description = "Environment name for Cloud Build triggers and Cloud Build service account"
 }
 
 variable "dev_location" {
   type        = string
   default     = ""
   description = "GCP region for the dev Cloud Run target (defaults to var.location)"
-}
-
-variable "staging_location" {
-  type        = string
-  default     = ""
-  description = "GCP region for the staging Cloud Run target (defaults to var.location)"
 }
 
 variable "prod_location" {
@@ -41,17 +35,47 @@ variable "cloud_run_sa_email" {
 variable "backend_lb_ip" {
   type        = string
   default     = ""
-  description = "Optional backend load balancer IP"
+  description = "Optional dev backend load balancer IP (also used for smoke tests)"
+}
+
+variable "prod_backend_lb_ip" {
+  type        = string
+  default     = ""
+  description = "Optional prod backend load balancer IP for frontend BASE_URL"
 }
 
 variable "cdn_lb_ip" {
   type        = string
   default     = ""
-  description = "Optional CDN load balancer IP"
+  description = "Optional dev CDN load balancer IP"
+}
+
+variable "prod_cdn_lb_ip" {
+  type        = string
+  default     = ""
+  description = "Optional prod CDN load balancer IP"
 }
 
 variable "frontend_lb_ip" {
   type        = string
   default     = ""
-  description = "Optional frontend load balancer IP"
+  description = "Optional dev frontend load balancer IP for smoke tests"
+}
+
+variable "dev_db_ip" {
+  type        = string
+  default     = ""
+  description = "Optional dev Cloud SQL private IP override (auto-read from existing Cloud Run service if empty)"
+}
+
+variable "prod_db_ip" {
+  type        = string
+  default     = ""
+  description = "Optional prod Cloud SQL private IP override (auto-read from existing Cloud Run service if empty)"
+}
+
+variable "enable_prod_verify" {
+  type        = bool
+  default     = false
+  description = "Enable post-deploy Skaffold verification on the prod stage"
 }

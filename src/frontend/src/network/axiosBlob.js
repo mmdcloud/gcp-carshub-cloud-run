@@ -1,12 +1,13 @@
 import axios from 'axios';
+import { attachRuntimeBaseUrl } from '@/config/runtimeConfig';
 
-const axiosBlob = axios.create({
-	// Configuration
-	baseURL: process.env.BASE_URL,
-	// baseURL:"http://localhost:3002",
-	timeout: 30000,
-	responseType:"blob"	
-});
+const axiosBlob = attachRuntimeBaseUrl(
+	axios.create({
+		// Configuration
+		timeout: 30000,
+		responseType:"blob"
+	})
+);
 
 axiosBlob.interceptors.request.use(config => {
 	const authToken = localStorage.getItem('authToken');

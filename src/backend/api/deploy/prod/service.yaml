@@ -1,0 +1,43 @@
+apiVersion: serving.knative.dev/v1
+kind: Service
+metadata:
+  name: carshub-backend-service-prod
+  annotations:
+    run.googleapis.com/ingress: internal-and-cloud-load-balancing
+spec:
+  template:
+    metadata:
+      annotations:
+        autoscaling.knative.dev/minScale: "2"
+        autoscaling.knative.dev/maxScale: "5"
+        run.googleapis.com/cpu-throttling: "true"
+        run.googleapis.com/startup-cpu-boost: "true"
+        run.googleapis.com/cloudsql-instances: encoded-alpha-457108-e8:us-central1:carshub-db-instance-prod
+        run.googleapis.com/vpc-access-connector: projects/encoded-alpha-457108-e8/locations/us-central1/connectors/carshub-connector-prod
+        run.googleapis.com/vpc-access-egress: private-ranges-only
+    spec:
+      containerConcurrency: 80
+      serviceAccountName: carshub-cloud-run-sa-prod@encoded-alpha-457108-e8.iam.gserviceaccount.com
+      containers:
+        - image: carshub-backend
+          ports:
+            - name: http1
+              containerPort: 3000
+          env:
+            - name: DB_PATH
+              value: "" # from-param: ${prod_db_ip}
+            - name: ENV
+              value: prod
+            - name: UN
+              valueFrom:
+                secretKeyRef:
+                  name: carshub-db-username-secret-prod
+                  key: latest
+            - name: CREDS
+              valueFrom:
+                secretKeyRef:
+                  name: carshub-db-password-secret-prod
+                  key: latest
+  traffic:
+    - percent: 100
+      latestRevision: true

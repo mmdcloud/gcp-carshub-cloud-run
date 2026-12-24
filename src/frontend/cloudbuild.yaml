@@ -16,8 +16,14 @@ substitutions:
   _PROJECT_ID: ""
   _ENVIRONMENT: dev
   _REGION: us-central1
+  _PIPELINE_REGION: us-east1
+  _DEV_REGION: us-central1
+  _PROD_REGION: us-central1
+  _DELIVERY_PIPELINE: "frontend-delivery-pipeline"
   _BACKEND_IP_ADDRESS: ""
+  _PROD_BACKEND_IP: ""
   _CDN_IP_ADDRESS: ""
+  _PROD_CDN_IP: ""
   _APP_DIR: "."
   _IMAGE: "${_REGION}-docker.pkg.dev/${_PROJECT_ID}/carshub-frontend-${_ENVIRONMENT}/carshub-frontend"
   _SERVICE: "carshub-frontend-service-${_ENVIRONMENT}"
@@ -96,16 +102,6 @@ steps:
         docker pull "${_IMAGE}:deps-cache" || true
         docker pull "${_IMAGE}:builder-cache" || true
         docker pull "${_IMAGE}:latest" || true
-
-        # Mirrors artifact_push.sh: it writes .env into the build context and the
-        # Dockerfile COPYs it in.
-        #   $1 -> BASE_URL = http://<backend-lb-ip>
-        #   $2 -> CDN_URL  = <cdn-lb-ip>
-        #   $3 / $4 (project, environment) only build the image path, via _IMAGE.
-        cat > .env <<EOL
-        BASE_URL=http://${_BACKEND_IP_ADDRESS}
-        CDN_URL=${_CDN_IP_ADDRESS}
-        EOL
 
         # Cache intermediate multi-stage targets so deps/build layers survive even if a later step fails
         docker build \
@@ -200,49 +196,104 @@ steps:
           --keyversion="$${K[9]}"
     waitFor: ["push"]
 
-  # --------------------------------------------- CANARY DEPLOY -> PROMOTE ----
+  # -------------------------------------- CLOUD DEPLOY: DEV -> PROD (APPROVAL) --
   - id: deploy
     name: gcr.io/google.com/cloudsdktool/cloud-sdk:slim
+    dir: ${_APP_DIR}
     entrypoint: bash
     args:
       - -c
       - |
         set -euo pipefail
         IMAGE_REF="$$(cat /workspace/image_digest.txt)"   # deploy by digest, never by tag
-        PREV_REV="$$(gcloud run services describe "${_SERVICE}" --region="${_REGION}" \
+        DEV_SERVICE="carshub-frontend-service-dev"
+        PROD_SERVICE="carshub-frontend-service-prod"
+        PREV_REV="$$(gcloud run services describe "$$DEV_SERVICE" --region="${_DEV_REGION}" \
           --project="${_PROJECT_ID}" --format='value(status.latestReadyRevisionName)' 2>/dev/null || true)"
 
-        BINAUTHZ_FLAG=""
-        if [ -n "${_BINAUTHZ_ATTESTOR}" ]; then BINAUTHZ_FLAG="--binary-authorization=default"; fi
+        read_run_env() {
+          local svc="$$1" region="$$2" key="$$3"
+          gcloud run services describe "$$svc" --region="$$region" --project="${_PROJECT_ID}" --format=json 2>/dev/null \
+            | python3 -c "import json,sys; d=json.load(sys.stdin); envs=d.get('spec',{}).get('template',{}).get('spec',{}).get('containers',[{}])[0].get('env',[]); print(next((e.get('value','') for e in envs if e.get('name')=='$$key'),''))" 2>/dev/null || true
+        }
 
-        # 1. Deploy new revision with 0% traffic (fails here if the revision can't become Ready)
-        gcloud run deploy "${_SERVICE}" \
-          --image="$$IMAGE_REF" \
-          --region="${_REGION}" \
+        DEV_BASE_URL="$(if [ -n "${_BACKEND_IP_ADDRESS}" ]; then echo "http://${_BACKEND_IP_ADDRESS}"; else read_run_env "$$DEV_SERVICE" "${_DEV_REGION}" BASE_URL; fi)"
+        PROD_BASE_URL="$(if [ -n "${_PROD_BACKEND_IP}" ]; then echo "http://${_PROD_BACKEND_IP}"; else read_run_env "$$PROD_SERVICE" "${_PROD_REGION}" BASE_URL; fi)"
+        DEV_CDN_URL="$(if [ -n "${_CDN_IP_ADDRESS}" ]; then echo "${_CDN_IP_ADDRESS}"; else read_run_env "$$DEV_SERVICE" "${_DEV_REGION}" CDN_URL; fi)"
+        PROD_CDN_URL="$(if [ -n "${_PROD_CDN_IP}" ]; then echo "${_PROD_CDN_IP}"; else read_run_env "$$PROD_SERVICE" "${_PROD_REGION}" CDN_URL; fi)"
+
+        REL_TAG="${SHORT_SHA:-manual}"
+        REL_TAG="$$(echo "$$REL_TAG" | tr '[:upper:]' '[:lower:]' | tr -cd 'a-z0-9-')"
+        RELEASE_NAME="fe-$${REL_TAG}-$$(date +%Y%m%d%H%M%S)"
+
+        PARAMS=()
+        [ -n "$$DEV_BASE_URL" ] && PARAMS+=("dev_base_url=$$DEV_BASE_URL")
+        [ -n "$$PROD_BASE_URL" ] && PARAMS+=("prod_base_url=$$PROD_BASE_URL")
+        [ -n "$$DEV_CDN_URL" ] && PARAMS+=("dev_cdn_url=$$DEV_CDN_URL")
+        [ -n "$$PROD_CDN_URL" ] && PARAMS+=("prod_cdn_url=$$PROD_CDN_URL")
+        DEPLOY_PARAM_ARGS=()
+        if [ "$${#PARAMS[@]}" -gt 0 ]; then
+          DEPLOY_PARAM_ARGS=("--deploy-parameters=$$(IFS=,; echo "$${PARAMS[*]}")")
+        fi
+
+        # 1. Create Cloud Deploy release (automatically rolls out to dev-run)
+        gcloud deploy releases create "$$RELEASE_NAME" \
+          --delivery-pipeline="${_DELIVERY_PIPELINE}" \
+          --region="${_PIPELINE_REGION}" \
           --project="${_PROJECT_ID}" \
-          --no-traffic \
-          --tag="sha-${SHORT_SHA}" \
-          $$BINAUTHZ_FLAG \
+          --source=. \
+          --images="carshub-frontend=$$IMAGE_REF" \
+          "$${DEPLOY_PARAM_ARGS[@]}" \
           --quiet
 
-        # 2. Promote
-        gcloud run services update-traffic "${_SERVICE}" \
-          --region="${_REGION}" --project="${_PROJECT_ID}" --to-latest --quiet
+        # 2. Wait for dev-run rollout to finish
+        DEV_STATE=""
+        for _ in $$(seq 1 90); do
+          DEV_STATE="$$(gcloud deploy rollouts list \
+            --delivery-pipeline="${_DELIVERY_PIPELINE}" \
+            --release="$$RELEASE_NAME" \
+            --region="${_PIPELINE_REGION}" \
+            --project="${_PROJECT_ID}" \
+            --filter="targetId=dev-run" \
+            --format="value(state)" \
+            --limit=1 2>/dev/null || true)"
+          if [ "$$DEV_STATE" = "SUCCEEDED" ]; then
+            break
+          elif [ "$$DEV_STATE" = "FAILED" ] || [ "$$DEV_STATE" = "HALTED" ] || [ "$$DEV_STATE" = "CANCELLED" ]; then
+            echo "Dev rollout ended with state: $$DEV_STATE"
+            exit 1
+          fi
+          sleep 5
+        done
+        if [ "$$DEV_STATE" != "SUCCEEDED" ]; then
+          echo "Timed out waiting for dev-run rollout (last state: $$DEV_STATE)"
+          exit 1
+        fi
 
-        # 3. Smoke test through the public LB; roll back on failure
+        # 3. Smoke test dev through the public LB; roll back dev traffic on failure
         if [ -n "${_SMOKE_TEST_URL}" ]; then
           if ! curl --fail --silent --show-error --retry 6 --retry-delay 5 --retry-all-errors \
                --max-time 10 -o /dev/null "${_SMOKE_TEST_URL}"; then
-            echo "Smoke test FAILED. Rolling back to $$PREV_REV"
+            echo "Dev smoke test FAILED. Rolling back $$DEV_SERVICE to $$PREV_REV"
             if [ -n "$$PREV_REV" ]; then
-              gcloud run services update-traffic "${_SERVICE}" \
-                --region="${_REGION}" --project="${_PROJECT_ID}" \
+              gcloud run services update-traffic "$$DEV_SERVICE" \
+                --region="${_DEV_REGION}" --project="${_PROJECT_ID}" \
                 --to-revisions="$$PREV_REV=100" --quiet
             fi
             exit 1
           fi
-          echo "Smoke test passed"
+          echo "Dev smoke test passed"
         fi
+
+        # 4. Promote to prod-run (pauses in PENDING_APPROVAL because require_approval=true)
+        gcloud deploy releases promote \
+          --delivery-pipeline="${_DELIVERY_PIPELINE}" \
+          --release="$$RELEASE_NAME" \
+          --to-target=prod-run \
+          --region="${_PIPELINE_REGION}" \
+          --project="${_PROJECT_ID}" \
+          --quiet
+        echo "Release $$RELEASE_NAME promoted to prod-run (awaiting manual approval)."
     waitFor: ["attest", "publish-sbom"]
 
 images:

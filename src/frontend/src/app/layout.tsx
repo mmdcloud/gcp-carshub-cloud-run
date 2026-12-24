@@ -10,6 +10,7 @@ import { Toaster } from "react-hot-toast";
 import { persistor } from '../redux/store';
 import { ReduxProvider } from "@/redux/reduxProvider";
 import { PersistGate } from "redux-persist/lib/integration/react";
+import { getRuntimeConfig } from "@/config/runtimeConfig";
 
 export default function RootLayout({
   children,
@@ -19,7 +20,10 @@ export default function RootLayout({
   const [loading, setLoading] = useState<boolean>(true);
 
   useEffect(() => {
-    setTimeout(() => setLoading(false), 1000);
+    Promise.all([
+      getRuntimeConfig(),
+      new Promise((resolve) => setTimeout(resolve, 1000)),
+    ]).then(() => setLoading(false));
   }, []);
   const [queryClient, setQueryClient] = React.useState(new QueryClient({}))
   return (

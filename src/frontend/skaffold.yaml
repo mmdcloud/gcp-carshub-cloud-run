@@ -1,0 +1,15 @@
+apiVersion: skaffold/v4beta7
+kind: Config
+metadata:
+  name: carshub-frontend
+profiles:
+  - name: dev
+    manifests:
+      rawYaml:
+        - deploy/dev/service.yaml
+  - name: prod
+    manifests:
+      rawYaml:
+        - deploy/prod/service.yaml
+deploy:
+  cloudrun: {}

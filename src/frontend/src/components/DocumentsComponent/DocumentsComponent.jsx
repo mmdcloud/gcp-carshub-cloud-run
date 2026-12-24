@@ -1,6 +1,7 @@
 import Link from "next/link";
 import Image from "next/image";
 import { FileText } from "lucide-react";
+import { getCdnUrl } from "@/config/runtimeConfig";
 
 const DocumentsComponent = ({ data }) => {
   return (
@@ -24,7 +25,7 @@ const DocumentsComponent = ({ data }) => {
           <Link
             target="_blank"
             key={index}
-            href={"http://"+process.env.CDN_URL+"/"+item.path}
+            href={"http://"+getCdnUrl()+"/"+item.path}
             className="flex items-center gap-5 px-7.5 py-3 hover:bg-gray-3 dark:hover:bg-meta-4"
           >
             <div className="relative h-14 w-14 rounded-full">
