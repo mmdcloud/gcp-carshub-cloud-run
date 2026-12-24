@@ -1,0 +1,68 @@
+apiVersion: skaffold/v4beta7
+kind: Config
+metadata:
+  name: carshub-media-function
+
+customActions:
+  - name: render-cloudfunction
+    containers:
+      - name: render
+        image: gcr.io/google.com/cloudsdktool/cloud-sdk:slim
+        command: ["/bin/bash"]
+        args:
+          - -c
+          - |
+            set -euo pipefail
+            trap 'printf "{\"resultStatus\":\"FAILED\"}\n" > /tmp/results.json && gcloud storage cp /tmp/results.json "${CLOUD_DEPLOY_OUTPUT_GCS_PATH}/results.json" || true' ERR
+
+            cat > /tmp/manifest.yaml <<EOF
+            apiVersion: cloudfunctions.googleapis.com/v2
+            kind: FunctionDeployment
+            metadata:
+              name: ${CLOUD_DEPLOY_customTarget_functionName}
+              target: ${CLOUD_DEPLOY_TARGET}
+            spec:
+              project: ${CLOUD_DEPLOY_PROJECT_ID}
+              region: ${CLOUD_DEPLOY_customTarget_functionRegion}
+              runtime: python312
+              entryPoint: handler
+              triggerTopic: ${CLOUD_DEPLOY_customTarget_triggerTopic}
+              serviceAccount: ${CLOUD_DEPLOY_customTarget_serviceAccount}
+              sourceGcsUri: ${CLOUD_DEPLOY_customTarget_sourceGcsUri}
+            EOF
+
+            gcloud storage cp /tmp/manifest.yaml "${CLOUD_DEPLOY_OUTPUT_GCS_PATH}/manifest.yaml"
+            printf '{"resultStatus":"SUCCEEDED","manifestFile":"%s/manifest.yaml"}\n' "${CLOUD_DEPLOY_OUTPUT_GCS_PATH}" > /tmp/results.json
+            gcloud storage cp /tmp/results.json "${CLOUD_DEPLOY_OUTPUT_GCS_PATH}/results.json"
+
+  - name: deploy-cloudfunction
+    containers:
+      - name: deploy
+        image: gcr.io/google.com/cloudsdktool/cloud-sdk:slim
+        command: ["/bin/bash"]
+        args:
+          - -c
+          - |
+            set -euo pipefail
+            trap 'printf "{\"resultStatus\":\"FAILED\"}\n" > /tmp/results.json && gcloud storage cp /tmp/results.json "${CLOUD_DEPLOY_OUTPUT_GCS_PATH}/results.json" || true' ERR
+
+            rm -rf /tmp/fn-src /tmp/function-source.zip
+            mkdir -p /tmp/fn-src
+            gcloud storage cp "${CLOUD_DEPLOY_customTarget_sourceGcsUri}" /tmp/function-source.zip
+            python3 -m zipfile -e /tmp/function-source.zip /tmp/fn-src
+
+            # Omit --set-env-vars and --vpc-connector so Terraform-managed DB_PATH,
+            # DB_USER, SECRET_NAME, memory, and VPC connector settings are preserved.
+            gcloud functions deploy "${CLOUD_DEPLOY_customTarget_functionName}" \
+              --gen2 \
+              --project="${CLOUD_DEPLOY_PROJECT_ID}" \
+              --region="${CLOUD_DEPLOY_customTarget_functionRegion}" \
+              --runtime=python312 \
+              --entry-point=handler \
+              --source=/tmp/fn-src \
+              --trigger-topic="${CLOUD_DEPLOY_customTarget_triggerTopic}" \
+              --service-account="${CLOUD_DEPLOY_customTarget_serviceAccount}" \
+              --quiet
+
+            printf '{"resultStatus":"SUCCEEDED"}\n' > /tmp/results.json
+            gcloud storage cp /tmp/results.json "${CLOUD_DEPLOY_OUTPUT_GCS_PATH}/results.json"

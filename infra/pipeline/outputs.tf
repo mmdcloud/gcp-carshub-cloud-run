@@ -17,3 +17,18 @@ output "prod_target" {
   value       = google_clouddeploy_target.production.name
   description = "Cloud Deploy prod Cloud Run target (manual approval required)"
 }
+
+output "function_delivery_pipeline" {
+  value       = google_clouddeploy_delivery_pipeline.function_pipeline.name
+  description = "Cloud Deploy delivery pipeline name for the Cloud Run function"
+}
+
+output "dev_function_target" {
+  value       = google_clouddeploy_target.dev_function.name
+  description = "Cloud Deploy dev Cloud Run function target"
+}
+
+output "prod_function_target" {
+  value       = google_clouddeploy_target.prod_function.name
+  description = "Cloud Deploy prod Cloud Run function target (manual approval required)"
+}

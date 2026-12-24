@@ -79,3 +79,21 @@ variable "enable_prod_verify" {
   default     = false
   description = "Enable post-deploy Skaffold verification on the prod stage"
 }
+
+variable "function_source_bucket" {
+  type        = string
+  default     = ""
+  description = "GCS bucket for immutable Cloud Run function source zips (defaults to carshub-media-code-<environment>)"
+}
+
+variable "function_dev_sa_email" {
+  type        = string
+  default     = ""
+  description = "Runtime SA email for dev Cloud Run function (defaults to carshub-function-app-sa-dev@<project_id>.iam.gserviceaccount.com)"
+}
+
+variable "function_prod_sa_email" {
+  type        = string
+  default     = ""
+  description = "Runtime SA email for prod Cloud Run function (defaults to carshub-function-app-sa-prod@<project_id>.iam.gserviceaccount.com)"
+}

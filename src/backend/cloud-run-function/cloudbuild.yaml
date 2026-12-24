@@ -1,0 +1,156 @@
+# =============================================================================
+# CarsHub CLOUD RUN FUNCTION (Gen 2) - Cloud Build + Cloud Deploy (DevSecOps)
+# Branch: master (path filter: src/backend/cloud-run-function/**)
+#
+# Parallel gates : secrets scan | Python SAST | compile + lint + dep audit + tests
+# Then           : package immutable source.zip -> GCS -> Cloud Deploy release
+#                  (dev-fn auto -> verify ACTIVE -> promote to prod-fn PENDING_APPROVAL)
+# =============================================================================
+
+substitutions:
+  _PROJECT_ID: ""
+  _ENVIRONMENT: dev
+  _REGION: us-central1
+  _PIPELINE_REGION: us-east1
+  _DEV_REGION: us-central1
+  _DELIVERY_PIPELINE: "function-delivery-pipeline"
+  _APP_DIR: "."
+  _SOURCE_BUCKET: "carshub-media-code-${_ENVIRONMENT}"
+
+options:
+  logging: CLOUD_LOGGING_ONLY
+  dynamicSubstitutions: true
+
+timeout: 1800s
+tags: ["carshub", "cloud-run-function", "devsecops"]
+
+steps:
+  # ---------------------------------------------------------------- GATES ----
+  - id: secrets-scan
+    name: zricethezav/gitleaks:v8.21.2
+    dir: ${_APP_DIR}
+    args: ["detect", "--source=.", "--no-git", "--redact", "--verbose", "--exit-code=1"]
+    waitFor: ["-"]
+
+  - id: sast
+    name: semgrep/semgrep:1.99.0
+    dir: ${_APP_DIR}
+    entrypoint: semgrep
+    args:
+      - scan
+      - --config=p/default
+      - --config=p/python
+      - --config=p/sql-injection
+      - --severity=ERROR
+      - --error
+      - --metrics=off
+      - .
+    waitFor: ["-"]
+
+  - id: deps-lint-test
+    name: python:3.12-slim
+    dir: ${_APP_DIR}
+    entrypoint: bash
+    args:
+      - -c
+      - |
+        set -euo pipefail
+        python -m compileall -q .
+        pip install --no-cache-dir --quiet ruff pip-audit
+        ruff check --select=E9,F63,F7,F82 .
+        pip-audit -r requirements.txt || echo "WARNING: pip-audit reported dependency advisories (see report above)"
+        if ls test_*.py *_test.py >/dev/null 2>&1 || [ -d tests ]; then
+          python -m unittest discover -v
+        else
+          echo "No unit test files found; skipping unittest."
+        fi
+    waitFor: ["-"]
+
+  # ------------------------------------------------------- PACKAGE ARTIFACT --
+  - id: package-source
+    name: gcr.io/google.com/cloudsdktool/cloud-sdk:slim
+    dir: ${_APP_DIR}
+    entrypoint: bash
+    args:
+      - -c
+      - |
+        set -euo pipefail
+        REL_TAG="${SHORT_SHA:-manual}"
+        REL_TAG="$$(echo "$$REL_TAG" | tr '[:upper:]' '[:lower:]' | tr -cd 'a-z0-9-')"
+        RELEASE_NAME="fn-$${REL_TAG}-$$(date +%Y%m%d%H%M%S)"
+        SOURCE_GCS_URI="gs://${_SOURCE_BUCKET}/releases/$${RELEASE_NAME}/function-source.zip"
+
+        python3 -m zipfile -c /workspace/function-source.zip main.py requirements.txt
+        sha256sum /workspace/function-source.zip
+        gcloud storage cp /workspace/function-source.zip "$$SOURCE_GCS_URI"
+
+        printf '%s' "$$RELEASE_NAME" > /workspace/fn_release_name.txt
+        printf '%s' "$$SOURCE_GCS_URI" > /workspace/fn_source_gcs_uri.txt
+        echo "Uploaded immutable function artifact: $$SOURCE_GCS_URI"
+    waitFor: ["secrets-scan", "sast", "deps-lint-test"]
+
+  # -------------------------------------- CLOUD DEPLOY: DEV -> PROD (APPROVAL) --
+  - id: deploy
+    name: gcr.io/google.com/cloudsdktool/cloud-sdk:slim
+    dir: ${_APP_DIR}
+    entrypoint: bash
+    args:
+      - -c
+      - |
+        set -euo pipefail
+        RELEASE_NAME="$$(cat /workspace/fn_release_name.txt)"
+        SOURCE_GCS_URI="$$(cat /workspace/fn_source_gcs_uri.txt)"
+
+        # 1. Create Cloud Deploy release (automatically rolls out to dev-fn)
+        gcloud deploy releases create "$$RELEASE_NAME" \
+          --delivery-pipeline="${_DELIVERY_PIPELINE}" \
+          --region="${_PIPELINE_REGION}" \
+          --project="${_PROJECT_ID}" \
+          --source=. \
+          --deploy-parameters="customTarget/sourceGcsUri=$${SOURCE_GCS_URI}" \
+          --quiet
+
+        # 2. Wait for dev-fn rollout to finish (Cloud Functions build+deploy can take a few minutes)
+        DEV_STATE=""
+        for _ in $$(seq 1 120); do
+          DEV_STATE="$$(gcloud deploy rollouts list \
+            --delivery-pipeline="${_DELIVERY_PIPELINE}" \
+            --release="$$RELEASE_NAME" \
+            --region="${_PIPELINE_REGION}" \
+            --project="${_PROJECT_ID}" \
+            --filter="targetId=dev-fn" \
+            --format="value(state)" \
+            --limit=1 2>/dev/null || true)"
+          if [ "$$DEV_STATE" = "SUCCEEDED" ]; then
+            break
+          elif [ "$$DEV_STATE" = "FAILED" ] || [ "$$DEV_STATE" = "HALTED" ] || [ "$$DEV_STATE" = "CANCELLED" ]; then
+            echo "Dev function rollout ended with state: $$DEV_STATE"
+            exit 1
+          fi
+          sleep 10
+        done
+        if [ "$$DEV_STATE" != "SUCCEEDED" ]; then
+          echo "Timed out waiting for dev-fn rollout (last state: $$DEV_STATE)"
+          exit 1
+        fi
+
+        # 3. Verify dev function reports ACTIVE state before promoting
+        FN_STATE="$$(gcloud functions describe carshub-media-function-dev \
+          --gen2 --region="${_DEV_REGION}" --project="${_PROJECT_ID}" \
+          --format='value(state)' 2>/dev/null || true)"
+        echo "Dev function state: $${FN_STATE}"
+        if [ "$$FN_STATE" != "ACTIVE" ]; then
+          echo "Dev function is not ACTIVE; skipping prod promotion."
+          exit 1
+        fi
+
+        # 4. Promote to prod-fn (pauses in PENDING_APPROVAL because require_approval=true)
+        gcloud deploy releases promote \
+          --delivery-pipeline="${_DELIVERY_PIPELINE}" \
+          --release="$$RELEASE_NAME" \
+          --to-target=prod-fn \
+          --region="${_PIPELINE_REGION}" \
+          --project="${_PROJECT_ID}" \
+          --quiet
+        echo "Release $$RELEASE_NAME promoted to prod-fn (awaiting manual approval)."
+    waitFor: ["package-source"]

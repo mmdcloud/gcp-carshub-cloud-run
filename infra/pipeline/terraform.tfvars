@@ -21,3 +21,8 @@ dev_db_ip          = ""
 prod_db_ip         = ""
 
 enable_prod_verify = false
+
+# Optional: Cloud Run function source bucket and runtime SAs (empty uses environment defaults)
+function_source_bucket = ""
+function_dev_sa_email  = ""
+function_prod_sa_email = ""

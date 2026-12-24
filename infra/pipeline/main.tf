@@ -1,7 +1,10 @@
 locals {
-  dev_location       = coalesce(var.dev_location, var.location)
-  prod_location      = coalesce(var.prod_location, var.location)
-  cloud_run_sa_email = coalesce(var.cloud_run_sa_email, "carshub-cloud-run-sa-${var.environment}@${var.project_id}.iam.gserviceaccount.com")
+  dev_location           = coalesce(var.dev_location, var.location)
+  prod_location          = coalesce(var.prod_location, var.location)
+  cloud_run_sa_email     = coalesce(var.cloud_run_sa_email, "carshub-cloud-run-sa-${var.environment}@${var.project_id}.iam.gserviceaccount.com")
+  function_source_bucket = coalesce(var.function_source_bucket, "carshub-media-code-${var.environment}")
+  function_dev_sa_email  = coalesce(var.function_dev_sa_email, "carshub-function-app-sa-dev@${var.project_id}.iam.gserviceaccount.com")
+  function_prod_sa_email = coalesce(var.function_prod_sa_email, "carshub-function-app-sa-prod@${var.project_id}.iam.gserviceaccount.com")
 }
 
 module "carshub_cloudbuild_service_account" {
@@ -13,6 +16,7 @@ module "carshub_cloudbuild_service_account" {
   permissions = [
     "roles/cloudbuild.builds.builder",
     "roles/run.developer",
+    "roles/cloudfunctions.viewer",
     "roles/logging.logWriter",
     "roles/artifactregistry.writer",
     "roles/clouddeploy.releaser",
@@ -87,6 +91,29 @@ module "carshub_cloudbuild_backend_trigger" {
   service_account = module.carshub_cloudbuild_service_account.id
 }
 
+module "carshub_cloudbuild_function_trigger" {
+  source         = "../modules/cloudbuild"
+  trigger_name   = "carshub-function-trigger-${var.environment}"
+  location       = var.location
+  repo_name      = "mmdcloud-gcp-carshub-cloud-run"
+  source_uri     = "https://github.com/mmdcloud/gcp-carshub-cloud-run"
+  source_ref     = "^master$"
+  repo_type      = "GITHUB"
+  filename       = "src/backend/cloud-run-function/cloudbuild.yaml"
+  included_files = ["src/backend/cloud-run-function/**"]
+  substitutions = {
+    _PROJECT_ID        = var.project_id
+    _ENVIRONMENT       = var.environment
+    _REGION            = local.dev_location
+    _PIPELINE_REGION   = var.location
+    _DEV_REGION        = local.dev_location
+    _DELIVERY_PIPELINE = google_clouddeploy_delivery_pipeline.function_pipeline.name
+    _APP_DIR           = "src/backend/cloud-run-function"
+    _SOURCE_BUCKET     = local.function_source_bucket
+  }
+  service_account = module.carshub_cloudbuild_service_account.id
+}
+
 resource "google_project_service" "clouddeploy" {
   project            = var.project_id
   service            = "clouddeploy.googleapis.com"
@@ -129,6 +156,18 @@ resource "google_project_iam_member" "clouddeploy_log_writer" {
 resource "google_project_iam_member" "clouddeploy_storage_admin" {
   project = var.project_id
   role    = "roles/storage.objectAdmin"
+  member  = "serviceAccount:${google_service_account.clouddeploy_runner.email}"
+}
+
+resource "google_project_iam_member" "clouddeploy_functions_developer" {
+  project = var.project_id
+  role    = "roles/cloudfunctions.developer"
+  member  = "serviceAccount:${google_service_account.clouddeploy_runner.email}"
+}
+
+resource "google_project_iam_member" "clouddeploy_eventarc_developer" {
+  project = var.project_id
+  role    = "roles/eventarc.developer"
   member  = "serviceAccount:${google_service_account.clouddeploy_runner.email}"
 }
 
@@ -222,6 +261,96 @@ resource "google_clouddeploy_delivery_pipeline" "backend_pipeline" {
           verify = var.enable_prod_verify
         }
       }
+    }
+  }
+
+  depends_on = [google_project_service.clouddeploy]
+}
+
+# Custom Target Type for Cloud Run Functions (Gen 2)
+resource "google_clouddeploy_custom_target_type" "cloudfunctions_gen2" {
+  project     = var.project_id
+  location    = var.location
+  name        = "cloudfunctions-gen2"
+  description = "Custom target type for deploying Cloud Run functions (2nd gen)"
+
+  custom_actions {
+    render_action = "render-cloudfunction"
+    deploy_action = "deploy-cloudfunction"
+  }
+
+  depends_on = [google_project_service.clouddeploy]
+}
+
+# Dev Cloud Run Function Target
+resource "google_clouddeploy_target" "dev_function" {
+  project          = var.project_id
+  location         = var.location
+  name             = "dev-fn"
+  description      = "Dev Cloud Run function target"
+  require_approval = false
+
+  custom_target {
+    custom_target_type = google_clouddeploy_custom_target_type.cloudfunctions_gen2.name
+  }
+
+  deploy_parameters = {
+    "customTarget/functionName"   = "carshub-media-function-dev"
+    "customTarget/functionRegion" = local.dev_location
+    "customTarget/triggerTopic"   = "carshub-media-bucket-events-dev"
+    "customTarget/serviceAccount" = local.function_dev_sa_email
+  }
+
+  execution_configs {
+    usages          = ["RENDER", "DEPLOY"]
+    service_account = google_service_account.clouddeploy_runner.email
+  }
+
+  depends_on = [google_project_service.clouddeploy]
+}
+
+# Production Cloud Run Function Target (manual approval required)
+resource "google_clouddeploy_target" "prod_function" {
+  project          = var.project_id
+  location         = var.location
+  name             = "prod-fn"
+  description      = "Production Cloud Run function target"
+  require_approval = true
+
+  custom_target {
+    custom_target_type = google_clouddeploy_custom_target_type.cloudfunctions_gen2.name
+  }
+
+  deploy_parameters = {
+    "customTarget/functionName"   = "carshub-media-function-prod"
+    "customTarget/functionRegion" = local.prod_location
+    "customTarget/triggerTopic"   = "carshub-media-bucket-events-prod"
+    "customTarget/serviceAccount" = local.function_prod_sa_email
+  }
+
+  execution_configs {
+    usages          = ["RENDER", "DEPLOY"]
+    service_account = google_service_account.clouddeploy_runner.email
+  }
+
+  depends_on = [google_project_service.clouddeploy]
+}
+
+# Cloud Run Function Delivery Pipeline: dev-fn -> prod-fn (with approval)
+resource "google_clouddeploy_delivery_pipeline" "function_pipeline" {
+  project         = var.project_id
+  location        = var.location
+  name            = "function-delivery-pipeline"
+  description     = "Cloud Run function dev to production promotion pipeline"
+  deletion_policy = "DELETE"
+
+  serial_pipeline {
+    stages {
+      target_id = google_clouddeploy_target.dev_function.name
+    }
+
+    stages {
+      target_id = google_clouddeploy_target.prod_function.name
     }
   }
 
