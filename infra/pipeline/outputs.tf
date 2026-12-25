@@ -32,3 +32,13 @@ output "prod_function_target" {
   value       = google_clouddeploy_target.prod_function.name
   description = "Cloud Deploy prod Cloud Run function target (manual approval required)"
 }
+
+output "binauthz_attestor_name" {
+  value       = module.carshub_binary_auth.attestor_name
+  description = "Binary Authorization attestor name used by Cloud Build"
+}
+
+output "binauthz_kms_key_version" {
+  value       = module.carshub_binary_auth.kms_key_version_id
+  description = "KMS CryptoKeyVersion resource path used for signing Binary Authorization attestations"
+}

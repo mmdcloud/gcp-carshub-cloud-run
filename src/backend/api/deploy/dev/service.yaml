@@ -4,6 +4,7 @@ metadata:
   name: carshub-backend-service-dev
   annotations:
     run.googleapis.com/ingress: internal-and-cloud-load-balancing
+    run.googleapis.com/binary-authorization: default
 spec:
   template:
     metadata:

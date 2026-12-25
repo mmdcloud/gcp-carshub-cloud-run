@@ -37,6 +37,23 @@ resource "google_service_account_iam_member" "cloudbuild_act_as_clouddeploy_runn
   member             = "serviceAccount:${module.carshub_cloudbuild_service_account.sa_email}"
 }
 
+module "carshub_binary_auth" {
+  source                    = "../modules/binary_auth"
+  project_id                = var.project_id
+  kms_location              = var.binauthz_kms_location
+  key_ring_name             = "carshub-binauthz-kr-${var.environment}"
+  crypto_key_name           = "carshub-binauthz-key-${var.environment}"
+  note_id                   = "carshub-binauthz-note-${var.environment}"
+  attestor_name             = "carshub-attestor-${var.environment}"
+  attester_service_accounts = [module.carshub_cloudbuild_service_account.sa_email]
+  manage_project_policy     = var.manage_binauthz_policy
+  enforcement_mode          = var.binauthz_enforcement_mode
+  admission_whitelist_patterns = concat(
+    ["us-docker.pkg.dev/cloudrun/container/*"],
+    [for region in distinct([local.dev_location, local.prod_location]) : "${region}-docker.pkg.dev/${var.project_id}/gcf-artifacts/**"]
+  )
+}
+
 module "carshub_cloudbuild_frontend_trigger" {
   source         = "../modules/cloudbuild"
   trigger_name   = "carshub-frontend-trigger-${var.environment}"
@@ -48,19 +65,21 @@ module "carshub_cloudbuild_frontend_trigger" {
   filename       = "src/frontend/cloudbuild.yaml"
   included_files = ["src/frontend/**"]
   substitutions = {
-    _PROJECT_ID         = var.project_id
-    _ENVIRONMENT        = var.environment
-    _REGION             = local.dev_location
-    _PIPELINE_REGION    = var.location
-    _DEV_REGION         = local.dev_location
-    _PROD_REGION        = local.prod_location
-    _DELIVERY_PIPELINE  = google_clouddeploy_delivery_pipeline.frontend_pipeline.name
-    _APP_DIR            = "src/frontend"
-    _BACKEND_IP_ADDRESS = var.backend_lb_ip
-    _PROD_BACKEND_IP    = var.prod_backend_lb_ip
-    _CDN_IP_ADDRESS     = var.cdn_lb_ip
-    _PROD_CDN_IP        = var.prod_cdn_lb_ip
-    _SMOKE_TEST_URL     = var.frontend_lb_ip != "" ? "http://${var.frontend_lb_ip}/auth/signin" : ""
+    _PROJECT_ID               = var.project_id
+    _ENVIRONMENT              = var.environment
+    _REGION                   = local.dev_location
+    _PIPELINE_REGION          = var.location
+    _DEV_REGION               = local.dev_location
+    _PROD_REGION              = local.prod_location
+    _DELIVERY_PIPELINE        = google_clouddeploy_delivery_pipeline.frontend_pipeline.name
+    _APP_DIR                  = "src/frontend"
+    _BACKEND_IP_ADDRESS       = var.backend_lb_ip
+    _PROD_BACKEND_IP          = var.prod_backend_lb_ip
+    _CDN_IP_ADDRESS           = var.cdn_lb_ip
+    _PROD_CDN_IP              = var.prod_cdn_lb_ip
+    _SMOKE_TEST_URL           = var.frontend_lb_ip != "" ? "http://${var.frontend_lb_ip}/auth/signin" : ""
+    _BINAUTHZ_ATTESTOR        = module.carshub_binary_auth.attestor_name
+    _BINAUTHZ_KMS_KEY_VERSION = module.carshub_binary_auth.kms_key_version_id
   }
   service_account = module.carshub_cloudbuild_service_account.id
 }
@@ -76,17 +95,19 @@ module "carshub_cloudbuild_backend_trigger" {
   filename       = "src/backend/api/cloudbuild.yml"
   included_files = ["src/backend/api/**"]
   substitutions = {
-    _PROJECT_ID        = var.project_id
-    _ENVIRONMENT       = var.environment
-    _REGION            = local.dev_location
-    _PIPELINE_REGION   = var.location
-    _DEV_REGION        = local.dev_location
-    _PROD_REGION       = local.prod_location
-    _DELIVERY_PIPELINE = google_clouddeploy_delivery_pipeline.backend_pipeline.name
-    _APP_DIR           = "src/backend/api"
-    _DEV_DB_IP         = var.dev_db_ip
-    _PROD_DB_IP        = var.prod_db_ip
-    _SMOKE_TEST_URL    = var.backend_lb_ip != "" ? "http://${var.backend_lb_ip}/" : ""
+    _PROJECT_ID               = var.project_id
+    _ENVIRONMENT              = var.environment
+    _REGION                   = local.dev_location
+    _PIPELINE_REGION          = var.location
+    _DEV_REGION               = local.dev_location
+    _PROD_REGION              = local.prod_location
+    _DELIVERY_PIPELINE        = google_clouddeploy_delivery_pipeline.backend_pipeline.name
+    _APP_DIR                  = "src/backend/api"
+    _DEV_DB_IP                = var.dev_db_ip
+    _PROD_DB_IP               = var.prod_db_ip
+    _SMOKE_TEST_URL           = var.backend_lb_ip != "" ? "http://${var.backend_lb_ip}/" : ""
+    _BINAUTHZ_ATTESTOR        = module.carshub_binary_auth.attestor_name
+    _BINAUTHZ_KMS_KEY_VERSION = module.carshub_binary_auth.kms_key_version_id
   }
   service_account = module.carshub_cloudbuild_service_account.id
 }

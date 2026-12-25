@@ -97,3 +97,21 @@ variable "function_prod_sa_email" {
   default     = ""
   description = "Runtime SA email for prod Cloud Run function (defaults to carshub-function-app-sa-prod@<project_id>.iam.gserviceaccount.com)"
 }
+
+variable "binauthz_kms_location" {
+  type        = string
+  default     = "global"
+  description = "GCP location for the Binary Authorization Cloud KMS key ring"
+}
+
+variable "manage_binauthz_policy" {
+  type        = bool
+  default     = true
+  description = "Whether infra/pipeline manages the project-level Binary Authorization policy"
+}
+
+variable "binauthz_enforcement_mode" {
+  type        = string
+  default     = "ENFORCED_BLOCK_AND_AUDIT_LOG"
+  description = "Binary Authorization enforcement mode (ENFORCED_BLOCK_AND_AUDIT_LOG or DRYRUN_AUDIT_LOG_ONLY)"
+}

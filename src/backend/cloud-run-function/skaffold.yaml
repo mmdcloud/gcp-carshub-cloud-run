@@ -62,6 +62,7 @@ customActions:
               --source=/tmp/fn-src \
               --trigger-topic="${CLOUD_DEPLOY_customTarget_triggerTopic}" \
               --service-account="${CLOUD_DEPLOY_customTarget_serviceAccount}" \
+              --binary-authorization=default \
               --quiet
 
             printf '{"resultStatus":"SUCCEEDED"}\n' > /tmp/results.json
