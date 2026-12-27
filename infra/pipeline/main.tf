@@ -313,7 +313,7 @@ resource "google_clouddeploy_target" "dev_function" {
   require_approval = false
 
   custom_target {
-    custom_target_type = google_clouddeploy_custom_target_type.cloudfunctions_gen2.name
+    custom_target_type = google_clouddeploy_custom_target_type.cloudfunctions_gen2.id
   }
 
   deploy_parameters = {
@@ -340,7 +340,7 @@ resource "google_clouddeploy_target" "prod_function" {
   require_approval = true
 
   custom_target {
-    custom_target_type = google_clouddeploy_custom_target_type.cloudfunctions_gen2.name
+    custom_target_type = google_clouddeploy_custom_target_type.cloudfunctions_gen2.id
   }
 
   deploy_parameters = {

@@ -11,7 +11,7 @@ substitutions:
   _PROJECT_ID: ""
   _ENVIRONMENT: dev
   _REGION: us-central1
-  _PIPELINE_REGION: us-east1
+  _PIPELINE_REGION: us-central1
   _DEV_REGION: us-central1
   _DELIVERY_PIPELINE: "function-delivery-pipeline"
   _APP_DIR: "."
