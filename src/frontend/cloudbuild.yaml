@@ -34,8 +34,8 @@ substitutions:
   _SBOM_BUCKET: ""
   # Optional Binary Authorization. Attestor name + full KMS key version resource path:
   # projects/P/locations/L/keyRings/R/cryptoKeys/K/cryptoKeyVersions/1
-  _BINAUTHZ_ATTESTOR: ""
-  _BINAUTHZ_KMS_KEY_VERSION: ""
+  # _BINAUTHZ_ATTESTOR: ""
+  # _BINAUTHZ_KMS_KEY_VERSION: ""
 
 options:
   logging: CLOUD_LOGGING_ONLY
@@ -175,40 +175,40 @@ steps:
         gcloud storage cp /workspace/sbom.cdx.json "gs://${_SBOM_BUCKET}/frontend/${SHORT_SHA}/sbom.cdx.json"
     waitFor: ["push"]
 
-  - id: attest
-    name: gcr.io/google.com/cloudsdktool/cloud-sdk:slim
-    entrypoint: bash
-    args:
-      - -c
-      - |
-        set -euo pipefail
-        if [ -z "${_BINAUTHZ_ATTESTOR}" ] || [ -z "${_BINAUTHZ_KMS_KEY_VERSION}" ]; then
-          echo "No Binary Authorization attestor/key set, skipping attestation"
-          exit 0
-        fi
-        IMAGE_REF="$$(cat /workspace/image_digest.txt)"
-        KEY_VER="${_BINAUTHZ_KMS_KEY_VERSION}"
-        KEY_PATH="$${KEY_VER#//cloudkms.googleapis.com/v1/}"
-        IFS='/' read -r -a K <<< "$$KEY_PATH"
-        gcloud container binauthz create-signature-payload \
-          --artifact-url="$$IMAGE_REF" > /tmp/binauthz-payload.json
-        gcloud kms asymmetric-sign \
-          --project="$${K[1]}" \
-          --location="$${K[3]}" \
-          --keyring="$${K[5]}" \
-          --key="$${K[7]}" \
-          --version="$${K[9]}" \
-          --digest-algorithm=sha256 \
-          --input-file=/tmp/binauthz-payload.json \
-          --signature-file=/tmp/binauthz-signature.bin
-        gcloud container binauthz attestations create \
-          --project="${_PROJECT_ID}" \
-          --artifact-url="$$IMAGE_REF" \
-          --attestor="${_BINAUTHZ_ATTESTOR}" \
-          --attestor-project="${_PROJECT_ID}" \
-          --signature-file=/tmp/binauthz-signature.bin \
-          --public-key-id="${_BINAUTHZ_KMS_KEY_VERSION}"
-    waitFor: ["push"]
+  # - id: attest
+  #   name: gcr.io/google.com/cloudsdktool/cloud-sdk:slim
+  #   entrypoint: bash
+  #   args:
+  #     - -c
+  #     - |
+  #       set -euo pipefail
+  #       if [ -z "${_BINAUTHZ_ATTESTOR}" ] || [ -z "${_BINAUTHZ_KMS_KEY_VERSION}" ]; then
+  #         echo "No Binary Authorization attestor/key set, skipping attestation"
+  #         exit 0
+  #       fi
+  #       IMAGE_REF="$$(cat /workspace/image_digest.txt)"
+  #       KEY_VER="${_BINAUTHZ_KMS_KEY_VERSION}"
+  #       KEY_PATH="$${KEY_VER#//cloudkms.googleapis.com/v1/}"
+  #       IFS='/' read -r -a K <<< "$$KEY_PATH"
+  #       gcloud container binauthz create-signature-payload \
+  #         --artifact-url="$$IMAGE_REF" > /tmp/binauthz-payload.json
+  #       gcloud kms asymmetric-sign \
+  #         --project="$${K[1]}" \
+  #         --location="$${K[3]}" \
+  #         --keyring="$${K[5]}" \
+  #         --key="$${K[7]}" \
+  #         --version="$${K[9]}" \
+  #         --digest-algorithm=sha256 \
+  #         --input-file=/tmp/binauthz-payload.json \
+  #         --signature-file=/tmp/binauthz-signature.bin
+  #       gcloud container binauthz attestations create \
+  #         --project="${_PROJECT_ID}" \
+  #         --artifact-url="$$IMAGE_REF" \
+  #         --attestor="${_BINAUTHZ_ATTESTOR}" \
+  #         --attestor-project="${_PROJECT_ID}" \
+  #         --signature-file=/tmp/binauthz-signature.bin \
+  #         --public-key-id="${_BINAUTHZ_KMS_KEY_VERSION}"
+  #   waitFor: ["push"]
 
   # -------------------------------------- CLOUD DEPLOY: DEV -> PROD (APPROVAL) --
   - id: deploy
@@ -308,7 +308,7 @@ steps:
           --project="${_PROJECT_ID}" \
           --quiet
         echo "Release $$RELEASE_NAME promoted to prod-run (awaiting manual approval)."
-    waitFor: ["attest", "publish-sbom"]
+    waitFor: ["publish-sbom"]
 
 images:
   - "${_IMAGE}:${SHORT_SHA}"

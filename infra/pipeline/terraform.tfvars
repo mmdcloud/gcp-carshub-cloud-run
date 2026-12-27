@@ -28,6 +28,6 @@ function_dev_sa_email  = ""
 function_prod_sa_email = ""
 
 # Binary Authorization policy enforcement mode (ENFORCED_BLOCK_AND_AUDIT_LOG or DRYRUN_AUDIT_LOG_ONLY)
-binauthz_kms_location     = "global"
-manage_binauthz_policy    = true
-binauthz_enforcement_mode = "ENFORCED_BLOCK_AND_AUDIT_LOG"
+# binauthz_kms_location     = "global"
+# manage_binauthz_policy    = true
+# binauthz_enforcement_mode = "ENFORCED_BLOCK_AND_AUDIT_LOG"

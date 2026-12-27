@@ -53,6 +53,7 @@ customActions:
 
             # Omit --set-env-vars and --vpc-connector so Terraform-managed DB_PATH,
             # DB_USER, SECRET_NAME, memory, and VPC connector settings are preserved.
+            # Binary Authorization disabled: add `--binary-authorization=default \` to enforce.
             gcloud functions deploy "${CLOUD_DEPLOY_customTarget_functionName}" \
               --gen2 \
               --project="${CLOUD_DEPLOY_PROJECT_ID}" \
@@ -62,7 +63,6 @@ customActions:
               --source=/tmp/fn-src \
               --trigger-topic="${CLOUD_DEPLOY_customTarget_triggerTopic}" \
               --service-account="${CLOUD_DEPLOY_customTarget_serviceAccount}" \
-              --binary-authorization=default \
               --quiet
 
             printf '{"resultStatus":"SUCCEEDED"}\n' > /tmp/results.json
