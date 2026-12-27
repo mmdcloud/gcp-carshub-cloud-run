@@ -17,6 +17,7 @@ module "carshub_cloudbuild_service_account" {
     "roles/cloudbuild.builds.builder",
     "roles/run.developer",
     "roles/cloudfunctions.viewer",
+    "roles/cloudsql.viewer",
     "roles/logging.logWriter",
     "roles/artifactregistry.writer",
     "roles/clouddeploy.releaser",
