@@ -181,7 +181,9 @@ steps:
           exit 0
         fi
         IMAGE_REF="$$(cat /workspace/image_digest.txt)"
-        IFS='/' read -r -a K <<< "${_BINAUTHZ_KMS_KEY_VERSION}"
+        KEY_VER="${_BINAUTHZ_KMS_KEY_VERSION}"
+        KEY_PATH="$${KEY_VER#//cloudkms.googleapis.com/v1/}"
+        IFS='/' read -r -a K <<< "$$KEY_PATH"
         gcloud container binauthz create-signature-payload \
           --artifact-url="$$IMAGE_REF" > /tmp/binauthz-payload.json
         gcloud kms asymmetric-sign \

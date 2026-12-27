@@ -1,4 +1,4 @@
-location   = "us-east1"
+location   = "us-central1"
 project_id = "encoded-alpha-457108-e8"
 
 # Match the dev environment for Cloud Build triggers/SA

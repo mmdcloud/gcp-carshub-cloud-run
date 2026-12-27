@@ -3,6 +3,9 @@ infra/environments/dev/us-central1/frontend-code
 infra/environments/dev/us-central1/.terraform*
 infra/environments/dev/us-central1/terraform.*
 
+infra/pipeline/.terraform*
+infra/pipeline/terraform.*
+
 infra/environments/dev/us-east1/backend-code
 infra/environments/dev/us-east1/frontend-code
 infra/environments/dev/us-east1/.terraform*
