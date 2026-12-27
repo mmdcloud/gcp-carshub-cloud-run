@@ -25,9 +25,9 @@ spec:
               containerPort: 3000
           env:
             - name: BASE_URL
-              value: "" # from-param: ${prod_base_url}
+              value: "http://34.117.229.178" # from-param: ${prod_base_url}
             - name: CDN_URL
-              value: "" # from-param: ${prod_cdn_url}
+              value: "35.241.42.190" # from-param: ${prod_cdn_url}
   traffic:
     - percent: 100
       latestRevision: true

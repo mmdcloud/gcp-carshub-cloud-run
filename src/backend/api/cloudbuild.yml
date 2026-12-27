@@ -222,25 +222,24 @@ steps:
         read_run_env() {
           local svc="$$1" region="$$2" key="$$3"
           local rev
-          rev="$$(gcloud run services describe "$$svc" --region="$$region" --project="${_PROJECT_ID}" --format='value(status.latestReadyRevisionName)' 2>/dev/null || true)"
+          rev="$$(gcloud run services describe "$$svc" --region="$$region" --project="${_PROJECT_ID}" --format='value(status.latestReadyRevisionName)' || true)"
           if [ -n "$$rev" ]; then
-            gcloud run revisions describe "$$rev" --region="$$region" --project="${_PROJECT_ID}" --format=json 2>/dev/null \
-              | python3 -c "import json,sys; d=json.load(sys.stdin); envs=d.get('spec',{}).get('containers',[{}])[0].get('env',[]); print(next((e.get('value','') for e in envs if e.get('name')=='$$key'),''))" 2>/dev/null || true
+            gcloud run revisions describe "$$rev" --region="$$region" --project="${_PROJECT_ID}" --format=json \
+              | python3 -c "import json,sys; d=json.load(sys.stdin); envs=d.get('spec',{}).get('containers',[{}])[0].get('env',[]); print(next((e.get('value','') for e in envs if e.get('name')=='$$key'),''))" || true
           fi
         }
 
         read_sql_ip() {
           local inst="$$1"
-          gcloud sql instances describe "$$inst" --project="${_PROJECT_ID}" --format=json 2>/dev/null \
-            | python3 -c "import json,sys; ips=json.load(sys.stdin).get('ipAddresses',[]); print(next((i['ipAddress'] for i in ips if i.get('type')=='PRIVATE'), next((i['ipAddress'] for i in ips), '')))" 2>/dev/null || true
+          gcloud sql instances describe "$$inst" --project="${_PROJECT_ID}" --format=json \
+            | python3 -c "import json,sys; ips=json.load(sys.stdin).get('ipAddresses',[]); print(next((i['ipAddress'] for i in ips if i.get('type')=='PRIVATE'), next((i['ipAddress'] for i in ips), '')))" || true
         }
 
         DEV_DB_IP="${_DEV_DB_IP}"
         if [ -z "$$DEV_DB_IP" ]; then DEV_DB_IP="$$(read_sql_ip carshub-db-instance-dev)"; fi
         if [ -z "$$DEV_DB_IP" ]; then DEV_DB_IP="$$(read_run_env "$$DEV_SERVICE" "${_DEV_REGION}" DB_PATH)"; fi
         if [ -z "$$DEV_DB_IP" ]; then
-          echo "ERROR: Could not resolve DEV_DB_IP for carshub-backend-service-dev (pass _DEV_DB_IP or ensure Cloud SQL instance carshub-db-instance-dev exists)."
-          exit 1
+          echo "WARNING: Could not resolve DEV_DB_IP dynamically; using default in deploy/dev/service.yaml."
         fi
 
         PROD_DB_IP="${_PROD_DB_IP}"

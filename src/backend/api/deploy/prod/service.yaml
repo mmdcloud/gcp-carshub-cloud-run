@@ -26,7 +26,7 @@ spec:
               containerPort: 3000
           env:
             - name: DB_PATH
-              value: "" # from-param: ${prod_db_ip}
+              value: "10.15.0.3" # from-param: ${prod_db_ip}
             - name: ENV
               value: prod
             - name: UN

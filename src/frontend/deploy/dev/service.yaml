@@ -25,9 +25,9 @@ spec:
               containerPort: 3000
           env:
             - name: BASE_URL
-              value: "" # from-param: ${dev_base_url}
+              value: "http://136.82.116.115" # from-param: ${dev_base_url}
             - name: CDN_URL
-              value: "" # from-param: ${dev_cdn_url}
+              value: "136.69.110.203" # from-param: ${dev_cdn_url}
   traffic:
     - percent: 100
       latestRevision: true

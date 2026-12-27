@@ -11,14 +11,14 @@ prod_location = "us-central1"
 # Leave empty to default to carshub-cloud-run-sa-<environment>@<project_id>.iam.gserviceaccount.com
 cloud_run_sa_email = ""
 
-# Optional: fill with deployed LB/CDN/DB IPs (otherwise Cloud Build reads existing Cloud Run service env vars)
-backend_lb_ip      = ""
-prod_backend_lb_ip = ""
-cdn_lb_ip          = ""
-prod_cdn_lb_ip     = ""
-frontend_lb_ip     = ""
-dev_db_ip          = ""
-prod_db_ip         = ""
+# Deployed LB/CDN/DB IPs from dev/us-central1 and production/us-central1
+backend_lb_ip      = "136.82.116.115"
+prod_backend_lb_ip = "34.117.229.178"
+cdn_lb_ip          = "136.69.110.203"
+prod_cdn_lb_ip     = "35.241.42.190"
+frontend_lb_ip     = "34.149.155.127"
+dev_db_ip          = "10.239.0.3"
+prod_db_ip         = "10.15.0.3"
 
 enable_prod_verify = false
 
