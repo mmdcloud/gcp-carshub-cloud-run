@@ -14,7 +14,7 @@ substitutions:
   _PROJECT_ID: ""
   _ENVIRONMENT: dev
   _REGION: us-central1
-  _PIPELINE_REGION: us-east1
+  _PIPELINE_REGION: us-central1
   _DEV_REGION: us-central1
   _PROD_REGION: us-central1
   _DELIVERY_PIPELINE: "backend-delivery-pipeline"
@@ -224,15 +224,19 @@ steps:
           local rev
           rev="$$(gcloud run services describe "$$svc" --region="$$region" --project="${_PROJECT_ID}" --format='value(status.latestReadyRevisionName)' || true)"
           if [ -n "$$rev" ]; then
-            gcloud run revisions describe "$$rev" --region="$$region" --project="${_PROJECT_ID}" --format=json \
-              | python3 -c "import json,sys; d=json.load(sys.stdin); envs=d.get('spec',{}).get('containers',[{}])[0].get('env',[]); print(next((e.get('value','') for e in envs if e.get('name')=='$$key'),''))" || true
+            gcloud run revisions describe "$$rev" --region="$$region" --project="${_PROJECT_ID}" \
+              --flatten="spec.containers[0].env[]" \
+              --filter="spec.containers[0].env.name=$$key" \
+              --format="value(spec.containers[0].env.value)" | head -n 1 || true
           fi
         }
 
         read_sql_ip() {
           local inst="$$1"
-          gcloud sql instances describe "$$inst" --project="${_PROJECT_ID}" --format=json \
-            | python3 -c "import json,sys; ips=json.load(sys.stdin).get('ipAddresses',[]); print(next((i['ipAddress'] for i in ips if i.get('type')=='PRIVATE'), next((i['ipAddress'] for i in ips), '')))" || true
+          gcloud sql instances describe "$$inst" --project="${_PROJECT_ID}" \
+            --flatten="ipAddresses[]" \
+            --filter="ipAddresses.type=PRIVATE" \
+            --format="value(ipAddresses.ipAddress)" | head -n 1 || true
         }
 
         DEV_DB_IP="${_DEV_DB_IP}"

@@ -16,7 +16,7 @@ substitutions:
   _PROJECT_ID: ""
   _ENVIRONMENT: dev
   _REGION: us-central1
-  _PIPELINE_REGION: us-east1
+  _PIPELINE_REGION: us-central1
   _DEV_REGION: us-central1
   _PROD_REGION: us-central1
   _DELIVERY_PIPELINE: "frontend-delivery-pipeline"
@@ -227,8 +227,14 @@ steps:
 
         read_run_env() {
           local svc="$$1" region="$$2" key="$$3"
-          gcloud run services describe "$$svc" --region="$$region" --project="${_PROJECT_ID}" --format=json 2>/dev/null \
-            | python3 -c "import json,sys; d=json.load(sys.stdin); envs=d.get('spec',{}).get('template',{}).get('spec',{}).get('containers',[{}])[0].get('env',[]); print(next((e.get('value','') for e in envs if e.get('name')=='$$key'),''))" 2>/dev/null || true
+          local rev
+          rev="$$(gcloud run services describe "$$svc" --region="$$region" --project="${_PROJECT_ID}" --format='value(status.latestReadyRevisionName)' || true)"
+          if [ -n "$$rev" ]; then
+            gcloud run revisions describe "$$rev" --region="$$region" --project="${_PROJECT_ID}" \
+              --flatten="spec.containers[0].env[]" \
+              --filter="spec.containers[0].env.name=$$key" \
+              --format="value(spec.containers[0].env.value)" | head -n 1 || true
+          fi
         }
 
         DEV_BASE_URL="$(if [ -n "${_BACKEND_IP_ADDRESS}" ]; then echo "http://${_BACKEND_IP_ADDRESS}"; else read_run_env "$$DEV_SERVICE" "${_DEV_REGION}" BASE_URL; fi)"

@@ -78,11 +78,11 @@ steps:
         REL_TAG="${SHORT_SHA:-manual}"
         REL_TAG="$$(echo "$$REL_TAG" | tr '[:upper:]' '[:lower:]' | tr -cd 'a-z0-9-')"
         RELEASE_NAME="fn-$${REL_TAG}-$$(date +%Y%m%d%H%M%S)"
-        SOURCE_GCS_URI="gs://${_SOURCE_BUCKET}/releases/$${RELEASE_NAME}/function-source.zip"
+        SOURCE_GCS_URI="gs://${_SOURCE_BUCKET}/releases/$${RELEASE_NAME}/function-source.tar.gz"
 
-        python3 -m zipfile -c /workspace/function-source.zip main.py requirements.txt
-        sha256sum /workspace/function-source.zip
-        gcloud storage cp /workspace/function-source.zip "$$SOURCE_GCS_URI"
+        tar -czf /workspace/function-source.tar.gz main.py requirements.txt
+        sha256sum /workspace/function-source.tar.gz
+        gcloud storage cp /workspace/function-source.tar.gz "$$SOURCE_GCS_URI"
 
         printf '%s' "$$RELEASE_NAME" > /workspace/fn_release_name.txt
         printf '%s' "$$SOURCE_GCS_URI" > /workspace/fn_source_gcs_uri.txt

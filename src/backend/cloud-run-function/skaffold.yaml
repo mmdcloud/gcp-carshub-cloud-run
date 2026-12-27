@@ -46,10 +46,10 @@ customActions:
             set -euo pipefail
             trap 'printf "{\"resultStatus\":\"FAILED\"}\n" > /tmp/results.json && gcloud storage cp /tmp/results.json "${CLOUD_DEPLOY_OUTPUT_GCS_PATH}/results.json" || true' ERR
 
-            rm -rf /tmp/fn-src /tmp/function-source.zip
+            rm -rf /tmp/fn-src /tmp/function-source.tar.gz
             mkdir -p /tmp/fn-src
-            gcloud storage cp "${CLOUD_DEPLOY_customTarget_sourceGcsUri}" /tmp/function-source.zip
-            python3 -m zipfile -e /tmp/function-source.zip /tmp/fn-src
+            gcloud storage cp "${CLOUD_DEPLOY_customTarget_sourceGcsUri}" /tmp/function-source.tar.gz
+            tar -xzf /tmp/function-source.tar.gz -C /tmp/fn-src
 
             # Omit --set-env-vars and --vpc-connector so Terraform-managed DB_PATH,
             # DB_USER, SECRET_NAME, memory, and VPC connector settings are preserved.
